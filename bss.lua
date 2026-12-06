@@ -300,7 +300,7 @@ local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 4.1"
+SideLabel.Text = "VERSION 4.2"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -456,8 +456,12 @@ local BUBBLE_RANGE = 40
 
 -- Auto Farm flies here first, then farms around it
 local FARM_LOCATION = locations[1] -- PINE
-local goToPine
+local BASE_LOCATION = locations[3] -- BASE (use SET BASE HERE to change it)
+local goToPine, goToBase
 local goingToField = false
+local mode = "field" -- "field" = farming Pine, "hive" = going to / making honey
+local hiveStart = 0
+local VirtualInputManager = game:GetService("VirtualInputManager")
 
 -- Token priority, first = most wanted.
 -- Easiest way to fill this: stand next to a token and press ADD NEAREST TOKEN.
@@ -493,6 +497,7 @@ local function makeToggle(label, y, key)
                 goToPine()
             else
                 farmOrigin = nil
+                mode = "field"
                 FarmStatus.Text = "● IDLE"
             end
         end
@@ -587,6 +592,44 @@ ResetList.MouseButton1Click:Connect(function()
     FarmStatus.Text = "● PRIORITY LIST CLEARED"
 end)
 
+-- SET PINE HERE: saves the spot you're standing on as the farm location
+local SetSpot = makeButton(FarmPage, "SET PINE HERE (STAND IN THE FIELD)", UDim2.fromOffset(0, 234), UDim2.new(1, -5, 0, 24))
+SetSpot.TextSize = 10
+
+SetSpot.MouseButton1Click:Connect(function()
+    local char = Player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then
+        FarmStatus.Text = "● CHARACTER NOT FOUND"
+        return
+    end
+
+    local p = root.Position
+    FARM_LOCATION.coords = Vector3.new(math.floor(p.X), math.floor(p.Y), math.floor(p.Z))
+    FARM_LOCATION.drop = 0
+    farmOrigin = FARM_LOCATION.coords
+
+    FarmStatus.Text = "● PINE SET TO YOUR SPOT"
+    print(string.format(
+        '[TP AIMBOT] { name = "PINE", coords = Vector3.new(%d, %d, %d), drop = 0 },',
+        FARM_LOCATION.coords.X, FARM_LOCATION.coords.Y, FARM_LOCATION.coords.Z
+    ))
+end)
+
+local SetBase = makeButton(FarmPage, "SET BASE HERE (stand on your hive)", UDim2.fromOffset(0, 236), UDim2.new(1, -5, 0, 24))
+SetBase.TextSize = 10
+
+SetBase.MouseButton1Click:Connect(function()
+    local char = Player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then
+        FarmStatus.Text = "● CHARACTER NOT FOUND"
+        return
+    end
+    BASE_LOCATION = { name = "BASE", coords = root.Position, drop = 0 }
+    FarmStatus.Text = "● BASE SET TO THIS SPOT"
+end)
+
 -- walk to a spot (stops early if you turn the farm off)
 local function walkTo(hum, root, pos, timeout)
     hum:MoveTo(pos)
@@ -597,30 +640,50 @@ local function walkTo(hum, root, pos, timeout)
     until flat < 4 or tick() - t > timeout or not farm.farm or flying
 end
 
--- fly to Pine, wait to land, then start farming around that spot
-goToPine = function()
+-- fly to a location, wait to land, then run `after`
+local function flyToLocation(loc, after)
     if goingToField or flying then return end
     goingToField = true
-    farmOrigin = nil
-    FarmStatus.Text = "● FLYING TO " .. FARM_LOCATION.name
+    FarmStatus.Text = "● FLYING TO " .. loc.name
 
-    flyTo(FARM_LOCATION.coords, function(result)
+    flyTo(loc.coords, function(result)
         if result ~= "arrived" then
             goingToField = false
-            FarmStatus.Text = "● COULD NOT REACH " .. FARM_LOCATION.name
+            FarmStatus.Text = "● COULD NOT REACH " .. loc.name
             return
         end
 
         task.wait(3) -- let the drop finish
         goingToField = false
+        if after then after() end
+    end, loc.drop)
+end
 
+-- go to Pine and start farming around the spot you land on
+goToPine = function()
+    mode = "field"
+    farmOrigin = nil
+    flyToLocation(FARM_LOCATION, function()
         local char = Player.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if farm.farm and root then
             farmOrigin = root.Position
             FarmStatus.Text = "● FARMING " .. FARM_LOCATION.name
+            print("[TP AIMBOT] farming at", root.Position)
         end
-    end, FARM_LOCATION.drop)
+    end)
+end
+
+-- go to your hive to make honey
+goToBase = function()
+    mode = "hive"
+    farmOrigin = nil
+    hiveStart = tick()
+    flyToLocation(BASE_LOCATION, function()
+        if farm.farm then
+            FarmStatus.Text = "● AT HIVE, WAITING FOR PROMPT"
+        end
+    end)
 end
 
 -- AUTO DIG loop
@@ -673,13 +736,13 @@ task.spawn(function()
         do
             local c = Player.Character
             local r = c and c:FindFirstChild("HumanoidRootPart")
-            if farm.farm and farmOrigin and r and not flying
+            if farm.farm and mode == "field" and farmOrigin and r and not flying
                 and (r.Position - farmOrigin).Magnitude > 150 then
                 farmOrigin = nil
             end
         end
 
-        if farm.farm and not farmOrigin and not goingToField and not flying then
+        if farm.farm and mode == "field" and not farmOrigin and not goingToField and not flying then
             goToPine()
         end
 
@@ -699,6 +762,79 @@ task.spawn(function()
                     local dist = math.random() * FARM_RADIUS
                     local spot = farmOrigin + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
                     walkTo(hum, root, spot, 3)
+                end
+            end
+        end
+    end
+end)
+
+-- HONEY WATCHER: reads the on-screen messages and switches between Pine and the hive
+local function isShown(obj)
+    local o = obj
+    while o and o ~= game do
+        if o:IsA("GuiObject") and not o.Visible then return false end
+        if o:IsA("ScreenGui") and not o.Enabled then return false end
+        o = o.Parent
+    end
+    return true
+end
+
+-- true if a visible label contains `match` (or equals it, when exact is true)
+local function screenText(match, exact)
+    local pg = Player:FindFirstChild("PlayerGui")
+    if not pg then return false end
+
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextLabel") or d:IsA("TextButton") then
+            local t = d.Text or ""
+            if t ~= "" then
+                t = t:lower()
+                t = t:gsub("<[^>]+>", "")
+                t = t:gsub("^%s+", ""):gsub("%s+$", "")
+
+                local hit
+                if exact then
+                    hit = (t == match)
+                else
+                    hit = (t:find(match, 1, true) ~= nil)
+                end
+
+                if hit and isShown(d) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function pressE()
+    pcall(function()
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+        task.wait(0.15)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+    end)
+end
+
+local lastE = 0
+task.spawn(function()
+    while GUI.Parent do
+        task.wait(1)
+        if farm.farm and not flying and not goingToField then
+            if mode == "field" then
+                -- "Pollen container full. Go to your hive to make honey."
+                if farmOrigin and screenText("pollen container full") then
+                    goToBase()
+                end
+            elseif mode == "hive" then
+                -- "To Make Honey, Collect Pollen From Flower Fields"
+                if screenText("collect pollen from flower fields") or tick() - hiveStart > 360 then
+                    goToPine()
+                -- "E | Make Honey" prompt
+                elseif screenText("make honey", true) and tick() - lastE > 2 then
+                    lastE = tick()
+                    FarmStatus.Text = "● MAKING HONEY"
+                    pressE()
                 end
             end
         end
@@ -727,5 +863,5 @@ FarmTab.MouseButton1Click:Connect(function() switchTab("farm") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V4.1 LOADED")
+print("[TP AIMBOT] V4.2 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

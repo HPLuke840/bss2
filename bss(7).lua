@@ -455,7 +455,7 @@ local farmOrigin = nil
 
 local FARM_RADIUS = 25   -- how far from your starting spot it wanders
 local TOKEN_RANGE = 60   -- how far from your starting spot it looks for tokens
-local TURBO_COLLECT = true -- true = jump straight onto tokens (fastest), false = walk to them
+local TURBO_COLLECT = false -- true = jump straight onto tokens (fastest), false = walk to them
 local BUBBLE_RANGE = 60
 
 -- Auto Farm flies here first, then farms around it

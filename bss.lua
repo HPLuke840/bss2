@@ -18,7 +18,7 @@ local Text = Color3.fromRGB(235, 240, 240)
 local Muted = Color3.fromRGB(130, 145, 140)
 local Active = Color3.fromRGB(30, 85, 60)
 
-local flySpeed = 120 -- studs per second
+local flySpeed = 170 -- studs per second
 
 -- CLEANUP
 pcall(function()
@@ -295,12 +295,13 @@ end
 local AimTab = makeButton(Sidebar, "AIMBOT", UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 43))
 local TPTab = makeButton(Sidebar, "FLY TO", UDim2.fromOffset(12, 75), UDim2.new(1, -24, 0, 43))
 local FarmTab = makeButton(Sidebar, "AUTO FARM", UDim2.fromOffset(12, 128), UDim2.new(1, -24, 0, 43))
+local SpeedTab = makeButton(Sidebar, "SPEED", UDim2.fromOffset(12, 181), UDim2.new(1, -24, 0, 43))
 
 local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 4.2"
+SideLabel.Text = "VERSION 4.3"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -451,7 +452,8 @@ local farm = { farm = false, dig = false, bubble = false }
 local farmOrigin = nil
 
 local FARM_RADIUS = 25   -- how far from your starting spot it wanders
-local TOKEN_RANGE = 45   -- how far from your starting spot it looks for tokens
+local TOKEN_RANGE = 60   -- how far from your starting spot it looks for tokens
+local TURBO_COLLECT = true -- true = jump straight onto tokens (fastest), false = walk to them
 local BUBBLE_RANGE = 40
 
 -- Auto Farm flies here first, then farms around it
@@ -635,7 +637,7 @@ local function walkTo(hum, root, pos, timeout)
     hum:MoveTo(pos)
     local t = tick()
     repeat
-        task.wait(0.1)
+        task.wait(0.05)
         local flat = Vector3.new(root.Position.X - pos.X, 0, root.Position.Z - pos.Z).Magnitude
     until flat < 4 or tick() - t > timeout or not farm.farm or flying
 end
@@ -653,7 +655,7 @@ local function flyToLocation(loc, after)
             return
         end
 
-        task.wait(3) -- let the drop finish
+        task.wait(2) -- let the drop finish
         goingToField = false
         if after then after() end
     end, loc.drop)
@@ -689,7 +691,7 @@ end
 -- AUTO DIG loop
 task.spawn(function()
     while GUI.Parent do
-        task.wait(0.12)
+        task.wait(0.05)
         if farm.dig then
             local char = Player.Character
             local tool = char and char:FindFirstChildOfClass("Tool")
@@ -706,7 +708,7 @@ end)
 -- AUTO BUBBLE loop
 task.spawn(function()
     while GUI.Parent do
-        task.wait(0.3)
+        task.wait(0.2)
         if farm.bubble then
             local char = Player.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -731,7 +733,7 @@ end)
 -- AUTO FARM loop
 task.spawn(function()
     while GUI.Parent do
-        task.wait(0.1)
+        task.wait(0.05)
         -- died or got moved far away? fly back to Pine
         do
             local c = Player.Character
@@ -755,13 +757,18 @@ task.spawn(function()
                 local token = bestToken(root, farmOrigin, TOKEN_RANGE)
                 if token then
                     FarmStatus.Text = "● COLLECTING TOKEN"
-                    walkTo(hum, root, token.Position, 2)
+                    if TURBO_COLLECT then
+                        root.CFrame = CFrame.new(token.Position + Vector3.new(0, 3, 0))
+                        task.wait(0.1)
+                    else
+                        walkTo(hum, root, token.Position, 2)
+                    end
                 else
                     FarmStatus.Text = "● FARMING"
                     local angle = math.random() * math.pi * 2
                     local dist = math.random() * FARM_RADIUS
                     local spot = farmOrigin + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
-                    walkTo(hum, root, spot, 3)
+                    walkTo(hum, root, spot, 2)
                 end
             end
         end
@@ -819,7 +826,7 @@ end
 local lastE = 0
 task.spawn(function()
     while GUI.Parent do
-        task.wait(1)
+        task.wait(0.6)
         if farm.farm and not flying and not goingToField then
             if mode == "field" then
                 -- "Pollen container full. Go to your hive to make honey."
@@ -842,14 +849,84 @@ task.spawn(function()
 end)
 
 --==================================================
+-- SPEED PAGE
+--==================================================
+local speedOn = false
+local speedValue = 50
+
+local SpeedPage = Instance.new("Frame")
+SpeedPage.Size = UDim2.fromScale(1, 1)
+SpeedPage.BackgroundTransparency = 1
+SpeedPage.Visible = false
+SpeedPage.Parent = Content
+
+makeLabel(SpeedPage, "Movement speed", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 30), Text, Enum.Font.GothamBold, 20)
+makeLabel(SpeedPage, "Normal walk speed is 16", UDim2.fromOffset(0, 30), UDim2.new(1, 0, 0, 20), Muted, Enum.Font.Gotham, 11)
+
+local SpeedToggle = makeButton(SpeedPage, "SPEED: OFF", UDim2.fromOffset(0, 62), UDim2.new(1, -5, 0, 40))
+local SpeedLabel = makeLabel(SpeedPage, "Walk speed: 50", UDim2.fromOffset(0, 116), UDim2.new(1, 0, 0, 24), Green, Enum.Font.GothamBold, 15)
+local SpeedMinus = makeButton(SpeedPage, "-  10", UDim2.fromOffset(0, 148), UDim2.new(0.5, -6, 0, 38))
+local SpeedPlus = makeButton(SpeedPage, "+  10", UDim2.new(0.5, 0, 0, 148), UDim2.new(0.5, -5, 0, 38))
+
+local function applySpeed()
+    local char = Player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.WalkSpeed = speedOn and speedValue or 16
+    end
+end
+
+local function setSpeed(v)
+    speedValue = math.clamp(v, 16, 200)
+    SpeedLabel.Text = "Walk speed: " .. speedValue
+    if speedOn then applySpeed() end
+end
+
+SpeedToggle.MouseButton1Click:Connect(function()
+    speedOn = not speedOn
+    SpeedToggle.Text = "SPEED: " .. (speedOn and "ON" or "OFF")
+    SpeedToggle:SetAttribute("BaseColor", speedOn and Active or Panel)
+    SpeedToggle.BackgroundColor3 = speedOn and Active or Panel
+    SpeedToggle.TextColor3 = speedOn and Green or Text
+    applySpeed()
+end)
+
+SpeedMinus.MouseButton1Click:Connect(function() setSpeed(speedValue - 10) end)
+SpeedPlus.MouseButton1Click:Connect(function() setSpeed(speedValue + 10) end)
+
+-- quick presets
+for i, v in ipairs({ 50, 100, 150 }) do
+    local b = makeButton(SpeedPage, tostring(v), UDim2.new((i - 1) / 3, (i == 1) and 0 or 3, 0, 198), UDim2.new(1 / 3, -5, 0, 34))
+    b.TextSize = 12
+    b.MouseButton1Click:Connect(function() setSpeed(v) end)
+end
+
+-- keep the speed applied (the game resets it, and it changes when you respawn)
+local speedConn
+speedConn = RunService.Heartbeat:Connect(function()
+    if not GUI.Parent then
+        speedConn:Disconnect()
+        return
+    end
+    if speedOn then
+        local char = Player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.WalkSpeed ~= speedValue then
+            hum.WalkSpeed = speedValue
+        end
+    end
+end)
+
+--==================================================
 -- TAB SWITCHING
 --==================================================
 local function switchTab(page)
     AimPage.Visible = page == "aim"
     TPPage.Visible = page == "tp"
     FarmPage.Visible = page == "farm"
+    SpeedPage.Visible = page == "speed"
 
-    local tabs = { aim = AimTab, tp = TPTab, farm = FarmTab }
+    local tabs = { aim = AimTab, tp = TPTab, farm = FarmTab, speed = SpeedTab }
     for name, btn in pairs(tabs) do
         local color = (name == page) and Active or Panel
         btn:SetAttribute("BaseColor", color)
@@ -860,8 +937,9 @@ end
 AimTab.MouseButton1Click:Connect(function() switchTab("aim") end)
 TPTab.MouseButton1Click:Connect(function() switchTab("tp") end)
 FarmTab.MouseButton1Click:Connect(function() switchTab("farm") end)
+SpeedTab.MouseButton1Click:Connect(function() switchTab("speed") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V4.2 LOADED")
+print("[TP AIMBOT] V4.3 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

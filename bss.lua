@@ -63,6 +63,27 @@ local function finishFlight(root)
     end
 end
 
+-- Finds the ground above/below the target so you land ON it, not inside it
+local GROUND_OFFSET = 6 -- (unused now)
+local DROP_HEIGHT = 150 -- studs above the target you fly to before dropping down
+
+local function getSafePosition(position, char)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = { char }
+
+    -- shoot a ray straight down from high above the target
+    local origin = Vector3.new(position.X, position.Y + 500, position.Z)
+    local result = workspace:Raycast(origin, Vector3.new(0, -1500, 0), params)
+
+    if result then
+        return result.Position + Vector3.new(0, GROUND_OFFSET, 0)
+    end
+
+    -- no ground found, use the original coords
+    return position
+end
+
 -- onDone(result): "arrived", "cancelled", or "nochar"
 local function flyTo(position, onDone)
     local char = Player.Character
@@ -73,6 +94,10 @@ local function flyTo(position, onDone)
         onDone("nochar")
         return
     end
+
+    -- fly to a point high ABOVE the target, then drop onto the real ground
+    local finalPos = position
+    position = Vector3.new(position.X, position.Y + DROP_HEIGHT, position.Z)
 
     flying = true
     startNoclip()
@@ -99,6 +124,14 @@ local function flyTo(position, onDone)
         if diedConn then diedConn:Disconnect() end
         finishFlight(root)
         if state == Enum.PlaybackState.Completed then
+            -- rescue: if you end up under the target, lift back up and drop once more
+            task.spawn(function()
+                task.wait(4)
+                local r = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+                if r and r.Position.Y < finalPos.Y - 60 then
+                    r.CFrame = CFrame.new(finalPos.X, finalPos.Y + DROP_HEIGHT, finalPos.Z)
+                end
+            end)
             onDone("arrived")
         else
             onDone("cancelled")

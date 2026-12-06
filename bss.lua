@@ -300,7 +300,7 @@ local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 4.0"
+SideLabel.Text = "VERSION 4.1"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -454,6 +454,11 @@ local FARM_RADIUS = 25   -- how far from your starting spot it wanders
 local TOKEN_RANGE = 45   -- how far from your starting spot it looks for tokens
 local BUBBLE_RANGE = 40
 
+-- Auto Farm flies here first, then farms around it
+local FARM_LOCATION = locations[1] -- PINE
+local goToPine
+local goingToField = false
+
 -- Token priority, first = most wanted.
 -- Easiest way to fill this: stand next to a token and press ADD NEAREST TOKEN.
 -- Add them in the order you want (image 2 tokens first, then image 1, then 3, 4, 5...).
@@ -469,7 +474,7 @@ FarmPage.Visible = false
 FarmPage.Parent = Content
 
 makeLabel(FarmPage, "Auto farm", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 30), Text, Enum.Font.GothamBold, 20)
-makeLabel(FarmPage, "Stand in a field, then turn Auto Farm on", UDim2.fromOffset(0, 30), UDim2.new(1, 0, 0, 20), Muted, Enum.Font.Gotham, 11)
+makeLabel(FarmPage, "Turn on to fly to Pine and farm there", UDim2.fromOffset(0, 30), UDim2.new(1, 0, 0, 20), Muted, Enum.Font.Gotham, 11)
 
 local FarmStatus = makeLabel(FarmPage, "● IDLE", UDim2.new(0, 0, 1, -30), UDim2.new(1, 0, 0, 25), Green, Enum.Font.GothamMedium, 12)
 
@@ -485,10 +490,7 @@ local function makeToggle(label, y, key)
 
         if key == "farm" then
             if on then
-                local char = Player.Character
-                local root = char and char:FindFirstChild("HumanoidRootPart")
-                farmOrigin = root and root.Position
-                FarmStatus.Text = farmOrigin and "● FARMING THIS SPOT" or "● CHARACTER NOT FOUND"
+                goToPine()
             else
                 farmOrigin = nil
                 FarmStatus.Text = "● IDLE"
@@ -595,6 +597,32 @@ local function walkTo(hum, root, pos, timeout)
     until flat < 4 or tick() - t > timeout or not farm.farm or flying
 end
 
+-- fly to Pine, wait to land, then start farming around that spot
+goToPine = function()
+    if goingToField or flying then return end
+    goingToField = true
+    farmOrigin = nil
+    FarmStatus.Text = "● FLYING TO " .. FARM_LOCATION.name
+
+    flyTo(FARM_LOCATION.coords, function(result)
+        if result ~= "arrived" then
+            goingToField = false
+            FarmStatus.Text = "● COULD NOT REACH " .. FARM_LOCATION.name
+            return
+        end
+
+        task.wait(3) -- let the drop finish
+        goingToField = false
+
+        local char = Player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if farm.farm and root then
+            farmOrigin = root.Position
+            FarmStatus.Text = "● FARMING " .. FARM_LOCATION.name
+        end
+    end, FARM_LOCATION.drop)
+end
+
 -- AUTO DIG loop
 task.spawn(function()
     while GUI.Parent do
@@ -641,6 +669,20 @@ end)
 task.spawn(function()
     while GUI.Parent do
         task.wait(0.1)
+        -- died or got moved far away? fly back to Pine
+        do
+            local c = Player.Character
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            if farm.farm and farmOrigin and r and not flying
+                and (r.Position - farmOrigin).Magnitude > 150 then
+                farmOrigin = nil
+            end
+        end
+
+        if farm.farm and not farmOrigin and not goingToField and not flying then
+            goToPine()
+        end
+
         if farm.farm and farmOrigin and not flying then
             local char = Player.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -685,5 +727,5 @@ FarmTab.MouseButton1Click:Connect(function() switchTab("farm") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V4.0 LOADED")
+print("[TP AIMBOT] V4.1 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

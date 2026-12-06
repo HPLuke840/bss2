@@ -85,7 +85,8 @@ local function getSafePosition(position, char)
 end
 
 -- onDone(result): "arrived", "cancelled", or "nochar"
-local function flyTo(position, onDone)
+local function flyTo(position, onDone, dropHeight)
+    dropHeight = dropHeight or 0
     local char = Player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -97,7 +98,7 @@ local function flyTo(position, onDone)
 
     -- fly to a point high ABOVE the target, then drop onto the real ground
     local finalPos = position
-    position = Vector3.new(position.X, position.Y + DROP_HEIGHT, position.Z)
+    position = Vector3.new(position.X, position.Y + dropHeight, position.Z)
 
     flying = true
     startNoclip()
@@ -128,8 +129,8 @@ local function flyTo(position, onDone)
             task.spawn(function()
                 task.wait(4)
                 local r = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
-                if r and r.Position.Y < finalPos.Y - 60 then
-                    r.CFrame = CFrame.new(finalPos.X, finalPos.Y + DROP_HEIGHT, finalPos.Z)
+                if dropHeight > 0 and r and r.Position.Y < finalPos.Y - 60 then
+                    r.CFrame = CFrame.new(finalPos.X, finalPos.Y + dropHeight, finalPos.Z)
                 end
             end)
             onDone("arrived")
@@ -374,9 +375,10 @@ end)
 
 -- LOCATIONS
 local locations = {
-    { name = "PINE",    coords = Vector3.new(-330, 50, -150) },
-    { name = "MOUNTIN", coords = Vector3.new(82, 190, -180) },
-    { name = "BASE",    coords = Vector3.new(-115, 10, 330) },
+    -- drop = studs above the spot you fly to before dropping down (0 = fly straight there)
+    { name = "PINE",    coords = Vector3.new(-330, 50, -150), drop = 30 },
+    { name = "MOUNTIN", coords = Vector3.new(82, 190, -180),  drop = 0 },
+    { name = "BASE",    coords = Vector3.new(-115, 10, 330),  drop = 0 },
 }
 
 -- CARD CREATOR
@@ -431,7 +433,7 @@ local function createCard(data, y)
             else
                 Status.Text = "● CHARACTER NOT FOUND"
             end
-        end)
+        end, data.drop)
     end)
 end
 

@@ -15,7 +15,7 @@ pcall(function()
 end)
 
 local Player = Players.LocalPlayer
-local VERSION = "v5.0"
+local VERSION = "v5.1"
 
 print("[HIVEMIND] loading...")
 
@@ -44,8 +44,8 @@ local SETTINGS = {
     farmRadius = 25,    -- how far from the field centre it wanders
     tokenRange = 70,    -- how far from the field centre it looks for tokens
     bubbleRange = 60,   -- how far it looks for bubbles
-    maxPerPass = 8,     -- tokens grabbed per pass
-    hopDelay = 0.03,    -- seconds between token hops (lower = faster)
+    maxPerPass = 8,     -- tokens touched per pass (only if your executor supports it)
+    remoteTouch = true, -- touch nearby tokens without moving (needs firetouchinterest)
     landWait = 1.5,     -- seconds to wait after landing
 }
 
@@ -73,6 +73,7 @@ local PRIORITY_IDS = {
 --==================================================
 local State = { farm = false, dig = false, bubble = false, hunt = false, speedOn = false }
 local speedValue = 50
+local farmSpeed = 60 -- walk speed used while auto farming
 local farmFieldIdx = 1
 local farmOrigin = nil
 local mode = "field" -- "field" = farming, "hive" = going to / making honey
@@ -337,22 +338,39 @@ local function nearestToken(fromPos, range)
     return best
 end
 
--- grab several tokens in one pass
-local function collectPass(root, list)
-    local n = math.min(#list, SETTINGS.maxPerPass)
-    for i = 1, n do
-        local p = list[i].part
-        if p.Parent and State.farm and not flying then
-            tried[p] = tick()
-            if firetouchinterest then
+-- walk to one token (no teleporting). Stops when we reach it, it disappears, or time runs out.
+local function chaseToken(hum, root, token, timeout)
+    tried[token] = tick()
+    local t0 = tick()
+    while token.Parent and State.farm and not flying and tick() - t0 < timeout do
+        local pos = token.Position
+        local flat = Vector3.new(root.Position.X - pos.X, 0, root.Position.Z - pos.Z).Magnitude
+        local dy = pos.Y - root.Position.Y
+        if flat < 3 and math.abs(dy) < 8 then break end
+        if dy > 4 and flat < 12 then hum.Jump = true end -- token is up in the air
+        hum:MoveTo(pos)
+        task.wait(0.03)
+    end
+end
+
+local function collectPass(root, hum, list)
+    -- optional: touch nearby tokens without moving at all
+    if SETTINGS.remoteTouch and firetouchinterest then
+        for i = 1, math.min(#list, SETTINGS.maxPerPass) do
+            local e = list[i]
+            if e.part.Parent and e.dist <= 40 then
                 pcall(function()
-                    firetouchinterest(root, p, 0)
-                    firetouchinterest(root, p, 1)
+                    firetouchinterest(root, e.part, 0)
+                    firetouchinterest(root, e.part, 1)
                 end)
             end
-            root.CFrame = CFrame.new(p.Position + Vector3.new(0, 3, 0))
-            task.wait(SETTINGS.hopDelay)
         end
+    end
+
+    -- then walk to the best token
+    local first = list[1].part
+    if first.Parent then
+        chaseToken(hum, root, first, 1.5)
     end
 end
 
@@ -382,9 +400,14 @@ end
 --==================================================
 -- FARM ROUTES (field <-> hive)
 --==================================================
+local vicButtons = {}
+
 local function refreshField()
     if fieldNameLabel then
         fieldNameLabel.Text = FIELDS[farmFieldIdx].name
+    end
+    for i, b in pairs(vicButtons) do
+        b.TextColor3 = (i == farmFieldIdx) and C.accent or C.text
     end
 end
 
@@ -432,10 +455,20 @@ end
 --==================================================
 -- SPEED
 --==================================================
+-- farming walks faster, and the speed boost tab can go higher still
+local function desiredSpeed()
+    local v = 16
+    if State.speedOn then v = speedValue end
+    if State.farm and mode == "field" and farmOrigin then
+        v = math.max(v, farmSpeed)
+    end
+    return v
+end
+
 local function applySpeed()
     local hum = getHum()
     if hum then
-        hum.WalkSpeed = State.speedOn and speedValue or 16
+        hum.WalkSpeed = desiredSpeed()
     end
 end
 
@@ -447,18 +480,26 @@ local function setSpeed(v)
     if State.speedOn then applySpeed() end
 end
 
+local wasBoosted = false
 local speedConn
 speedConn = RunService.Heartbeat:Connect(function()
     if not GUI.Parent then
         speedConn:Disconnect()
         return
     end
-    if State.speedOn then
-        local hum = getHum()
-        if hum and hum.WalkSpeed ~= speedValue then
-            hum.WalkSpeed = speedValue
+
+    local boosted = State.speedOn or (State.farm and mode == "field" and farmOrigin ~= nil)
+    local hum = getHum()
+
+    if boosted then
+        local want = desiredSpeed()
+        if hum and hum.WalkSpeed ~= want then
+            hum.WalkSpeed = want
         end
+    elseif wasBoosted and hum then
+        hum.WalkSpeed = 16
     end
+    wasBoosted = boosted
 end)
 
 --==================================================
@@ -596,7 +637,7 @@ task.spawn(function()
                 local list = getTokens(farmOrigin, SETTINGS.tokenRange, root.Position)
                 if #list > 0 then
                     setStatus("Collecting tokens", C.accent)
-                    collectPass(root, list)
+                    collectPass(root, hum, list)
                 else
                     setStatus("Farming " .. FIELDS[farmFieldIdx].name, C.good)
                     local angle = math.random() * math.pi * 2
@@ -1248,9 +1289,9 @@ baseCoordsLabel = spotCard(BASE_SPOT, #FIELDS + 1)
 -- VIC PAGE (field hunt)
 --==================================================
 local Vic = makePage("vic")
-pageHeader(Vic, "Vicious hunt", "Cycles through every field so you can find the Vicious Bee")
+pageHeader(Vic, "Vicious hunt", "Pick a field to go to, or let hunt mode cycle through them all")
 
-setHuntUI = toggleRow(Vic, 52, "Hunt mode", "Visits each field in turn while farming", function(on)
+setHuntUI = toggleRow(Vic, 48, "Hunt mode", "Visits each field in turn while farming", function(on)
     State.hunt = on
     if on then
         huntNext = tick() + huntSeconds
@@ -1264,13 +1305,44 @@ setHuntUI = toggleRow(Vic, 52, "Hunt mode", "Visits each field in turn while far
 end)
 
 local timeLabel
-timeLabel = stepper(Vic, 102, "Time per field", huntSeconds .. "s", function(d)
+timeLabel = stepper(Vic, 98, "Time per field", huntSeconds .. "s", function(d)
     huntSeconds = math.clamp(huntSeconds + d * 5, 10, 180)
     timeLabel.Text = huntSeconds .. "s"
 end)
 
-local skipBtn = makeButton(Vic, "SKIP TO NEXT FIELD", UDim2.fromOffset(0, 158), UDim2.new(1, 0, 0, 38), "accent")
-skipBtn.TextSize = 13
+makeText(Vic, "GO TO A SPECIFIC FIELD", UDim2.fromOffset(0, 152), UDim2.new(1, 0, 0, 14), C.muted, Enum.Font.GothamBold, 10)
+
+-- go to one field and farm it (stops hunt mode). If auto farm is off it just flies there.
+local function pickField(i)
+    farmFieldIdx = i
+    if State.hunt then
+        setHuntUI(false)
+    end
+    if State.farm then
+        retarget()
+        notify("Going to " .. FIELDS[i].name, C.accent)
+    else
+        refreshField()
+        manualFly(FIELDS[i])
+    end
+end
+
+for i, f in ipairs(FIELDS) do
+    local col = (i - 1) % 3
+    local row = math.floor((i - 1) / 3)
+    local b = makeButton(
+        Vic,
+        f.name,
+        UDim2.new(col / 3, (col == 0) and 0 or (col * 3), 0, 170 + row * 44),
+        UDim2.new(1 / 3, -6, 0, 38)
+    )
+    b.TextSize = 13
+    b.MouseButton1Click:Connect(function() pickField(i) end)
+    vicButtons[i] = b
+end
+refreshField()
+
+local skipBtn = makeButton(Vic, "SKIP TO NEXT FIELD", UDim2.fromOffset(0, 262), UDim2.new(1, 0, 0, 30), "accent")
 skipBtn.MouseButton1Click:Connect(function()
     if not State.hunt then
         notify("Turn hunt mode on first", C.bad)
@@ -1281,8 +1353,7 @@ skipBtn.MouseButton1Click:Connect(function()
     retarget()
 end)
 
-huntInfo = makeText(Vic, "Hunt is off", UDim2.fromOffset(0, 208), UDim2.new(1, 0, 0, 20), C.text, Enum.Font.GothamMedium, 12)
-makeText(Vic, "Auto dig, bubbles, honey and speed all keep working while you hunt.", UDim2.fromOffset(0, 232), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 11)
+huntInfo = makeText(Vic, "Hunt is off", UDim2.fromOffset(0, 298), UDim2.new(1, 0, 0, 18), C.text, Enum.Font.GothamMedium, 12)
 
 --==================================================
 -- SPEED PAGE
@@ -1311,7 +1382,15 @@ for i, v in ipairs(presets) do
     b.MouseButton1Click:Connect(function() setSpeed(v) end)
 end
 
-makeText(Speed, "High speeds are easier for the game to notice. Try 50 to 80 first.", UDim2.fromOffset(0, 204), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 11)
+local farmSpeedLabel
+farmSpeedLabel = stepper(Speed, 204, "Farm speed", tostring(farmSpeed), function(d)
+    farmSpeed = math.clamp(farmSpeed + d * 10, 16, 200)
+    farmSpeedLabel.Text = tostring(farmSpeed)
+    if State.farm then applySpeed() end
+end)
+
+makeText(Speed, "Farm speed is how fast you walk to tokens while auto farm is on.", UDim2.fromOffset(0, 258), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 11)
+makeText(Speed, "High speeds are easier for the game to notice. Try 50 to 80 first.", UDim2.fromOffset(0, 276), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 11)
 
 --==================================================
 -- HOME BUTTONS + STATS

@@ -299,7 +299,7 @@ local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 3.1"
+SideLabel.Text = "VERSION 3.2"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -460,5 +460,5 @@ TPTab.MouseButton1Click:Connect(function() switchTab("tp") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V3.1 LOADED")
+print("[TP AIMBOT] V3.2 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

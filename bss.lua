@@ -301,7 +301,7 @@ local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 4.3"
+SideLabel.Text = "VERSION 4.4"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -454,7 +454,7 @@ local farmOrigin = nil
 local FARM_RADIUS = 25   -- how far from your starting spot it wanders
 local TOKEN_RANGE = 60   -- how far from your starting spot it looks for tokens
 local TURBO_COLLECT = true -- true = jump straight onto tokens (fastest), false = walk to them
-local BUBBLE_RANGE = 40
+local BUBBLE_RANGE = 60
 
 -- Auto Farm flies here first, then farms around it
 local FARM_LOCATION = locations[1] -- PINE
@@ -705,24 +705,96 @@ task.spawn(function()
     end
 end)
 
--- AUTO BUBBLE loop
+-- AUTO BUBBLE
+-- Finds bubbles by how they look: a see-through bluish ball (or anything named "bubble"),
+-- anywhere in the workspace except tokens and player characters.
+local bubbleSet = {}
+local bubbleLogged = 0
+
+local function looksLikeBubble(d)
+    if not d:IsA("BasePart") then return false end
+
+    local col = workspace:FindFirstChild("Collectibles")
+    if col and d:IsDescendantOf(col) then return false end
+
+    local model = d:FindFirstAncestorOfClass("Model")
+    if model and Players:GetPlayerFromCharacter(model) then return false end
+
+    if d.Name:lower():find("bubble") then return true end
+
+    local isBall = d:IsA("Part") and d.Shape == Enum.PartType.Ball
+    if not isBall then
+        local mesh = d:FindFirstChildOfClass("SpecialMesh")
+        isBall = mesh ~= nil and mesh.MeshType == Enum.MeshType.Sphere
+    end
+    if not isBall then return false end
+
+    local c = d.Color
+    return d.Transparency >= 0.15 and d.Transparency <= 0.95
+        and c.B >= c.R and c.B >= 0.45
+        and d.Size.X >= 2 and d.Size.X <= 40
+end
+
+local function trackBubble(d)
+    if looksLikeBubble(d) then
+        bubbleSet[d] = true
+        if bubbleLogged < 8 then
+            bubbleLogged = bubbleLogged + 1
+            print("[TP AIMBOT] bubble candidate:", d:GetFullName())
+        end
+    end
+end
+
+local bubbleConn
+bubbleConn = workspace.DescendantAdded:Connect(function(d)
+    if not GUI.Parent then
+        bubbleConn:Disconnect()
+        return
+    end
+    if d:IsA("BasePart") then
+        task.defer(trackBubble, d)
+    end
+end)
+
+task.spawn(function()
+    local n = 0
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d:IsA("BasePart") then
+            trackBubble(d)
+        end
+        n = n + 1
+        if n % 500 == 0 then task.wait() end
+    end
+end)
+
 task.spawn(function()
     while GUI.Parent do
         task.wait(0.2)
-        if farm.bubble then
+        if farm.bubble and not flying and mode == "field" then
             local char = Player.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
-            local particles = workspace:FindFirstChild("Particles")
-            if root and particles then
-                for _, p in ipairs(particles:GetDescendants()) do
-                    if p:IsA("BasePart") and p.Name:lower():find("bubble")
-                        and (p.Position - root.Position).Magnitude <= BUBBLE_RANGE then
+            if root then
+                local best, bestDist
+                for d in pairs(bubbleSet) do
+                    if not d.Parent then
+                        bubbleSet[d] = nil
+                    else
+                        local dist = (d.Position - root.Position).Magnitude
+                        if dist <= BUBBLE_RANGE and (not best or dist < bestDist) then
+                            best, bestDist = d, dist
+                        end
+                    end
+                end
+
+                if best then
+                    if firetouchinterest then
                         pcall(function()
-                            if firetouchinterest then
-                                firetouchinterest(root, p, 0)
-                                firetouchinterest(root, p, 1)
-                            end
+                            firetouchinterest(root, best, 0)
+                            firetouchinterest(root, best, 1)
                         end)
+                    else
+                        -- no touch support in this executor: jump onto the bubble instead
+                        root.CFrame = CFrame.new(best.Position)
                     end
                 end
             end
@@ -941,5 +1013,5 @@ SpeedTab.MouseButton1Click:Connect(function() switchTab("speed") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V4.3 LOADED")
+print("[TP AIMBOT] V4.4 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

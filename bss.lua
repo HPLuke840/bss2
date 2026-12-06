@@ -294,12 +294,13 @@ end
 
 local AimTab = makeButton(Sidebar, "AIMBOT", UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 43))
 local TPTab = makeButton(Sidebar, "FLY TO", UDim2.fromOffset(12, 75), UDim2.new(1, -24, 0, 43))
+local FarmTab = makeButton(Sidebar, "AUTO FARM", UDim2.fromOffset(12, 128), UDim2.new(1, -24, 0, 43))
 
 local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 3.2"
+SideLabel.Text = "VERSION 4.0"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -442,23 +443,247 @@ createCard(locations[2], 140)
 createCard(locations[3], 215)
 
 --==================================================
+-- AUTO FARM PAGE
+--==================================================
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local farm = { farm = false, dig = false, bubble = false }
+local farmOrigin = nil
+
+local FARM_RADIUS = 25   -- how far from your starting spot it wanders
+local TOKEN_RANGE = 45   -- how far from your starting spot it looks for tokens
+local BUBBLE_RANGE = 40
+
+-- Token priority, first = most wanted.
+-- Easiest way to fill this: stand next to a token and press ADD NEAREST TOKEN.
+-- Add them in the order you want (image 2 tokens first, then image 1, then 3, 4, 5...).
+-- The GUI prints the finished list in the console (F9) so you can paste it here and keep it.
+local PRIORITY_IDS = {
+    -- "rbxassetid://0000000",
+}
+
+local FarmPage = Instance.new("Frame")
+FarmPage.Size = UDim2.fromScale(1, 1)
+FarmPage.BackgroundTransparency = 1
+FarmPage.Visible = false
+FarmPage.Parent = Content
+
+makeLabel(FarmPage, "Auto farm", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 30), Text, Enum.Font.GothamBold, 20)
+makeLabel(FarmPage, "Stand in a field, then turn Auto Farm on", UDim2.fromOffset(0, 30), UDim2.new(1, 0, 0, 20), Muted, Enum.Font.Gotham, 11)
+
+local FarmStatus = makeLabel(FarmPage, "● IDLE", UDim2.new(0, 0, 1, -30), UDim2.new(1, 0, 0, 25), Green, Enum.Font.GothamMedium, 12)
+
+local function makeToggle(label, y, key)
+    local b = makeButton(FarmPage, label .. ": OFF", UDim2.fromOffset(0, y), UDim2.new(1, -5, 0, 38))
+    b.MouseButton1Click:Connect(function()
+        farm[key] = not farm[key]
+        local on = farm[key]
+        b.Text = label .. (on and ": ON" or ": OFF")
+        b:SetAttribute("BaseColor", on and Active or Panel)
+        b.BackgroundColor3 = on and Active or Panel
+        b.TextColor3 = on and Green or Text
+
+        if key == "farm" then
+            if on then
+                local char = Player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                farmOrigin = root and root.Position
+                FarmStatus.Text = farmOrigin and "● FARMING THIS SPOT" or "● CHARACTER NOT FOUND"
+            else
+                farmOrigin = nil
+                FarmStatus.Text = "● IDLE"
+            end
+        end
+    end)
+    return b
+end
+
+makeToggle("AUTO FARM", 58, "farm")
+makeToggle("AUTO DIG", 102, "dig")
+makeToggle("AUTO BUBBLE", 146, "bubble")
+
+-- helpers
+local function getTokenId(part)
+    for _, d in ipairs(part:GetChildren()) do
+        if d:IsA("Decal") or d:IsA("Texture") then
+            return d.Texture
+        end
+    end
+    return nil
+end
+
+local function rankOf(id)
+    for i, v in ipairs(PRIORITY_IDS) do
+        if v == id then return i end
+    end
+    return #PRIORITY_IDS + 1 -- unknown tokens come after the ones in your list
+end
+
+-- lowest rank first, then closest
+local function bestToken(root, center, range)
+    local folder = workspace:FindFirstChild("Collectibles")
+    if not folder then return nil end
+
+    local best, bestRank, bestDist
+    for _, p in ipairs(folder:GetChildren()) do
+        if p:IsA("BasePart") and (p.Position - center).Magnitude <= range then
+            local d = (p.Position - root.Position).Magnitude
+            local r = rankOf(getTokenId(p))
+            if not best or r < bestRank or (r == bestRank and d < bestDist) then
+                best, bestRank, bestDist = p, r, d
+            end
+        end
+    end
+    return best
+end
+
+local function printList()
+    local items = {}
+    for _, v in ipairs(PRIORITY_IDS) do
+        items[#items + 1] = '"' .. v .. '"'
+    end
+    print("[TP AIMBOT] PRIORITY_IDS = { " .. table.concat(items, ", ") .. " }")
+end
+
+-- teach buttons
+local AddToken = makeButton(FarmPage, "ADD NEAREST TOKEN", UDim2.fromOffset(0, 196), UDim2.new(0.62, -4, 0, 34))
+AddToken.TextSize = 11
+
+local ResetList = makeButton(FarmPage, "RESET LIST", UDim2.new(0.62, 0, 0, 196), UDim2.new(0.38, -5, 0, 34))
+ResetList.TextSize = 11
+ResetList.TextColor3 = Color3.fromRGB(255, 110, 110)
+
+AddToken.MouseButton1Click:Connect(function()
+    local char = Player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then
+        FarmStatus.Text = "● CHARACTER NOT FOUND"
+        return
+    end
+
+    local token = bestToken(root, root.Position, 30)
+    local id = token and getTokenId(token)
+    if not id then
+        FarmStatus.Text = "● NO TOKEN NEAR YOU"
+        return
+    end
+
+    for _, v in ipairs(PRIORITY_IDS) do
+        if v == id then
+            FarmStatus.Text = "● ALREADY IN LIST"
+            return
+        end
+    end
+
+    table.insert(PRIORITY_IDS, id)
+    FarmStatus.Text = "● ADDED #" .. #PRIORITY_IDS .. " TO PRIORITY"
+    printList()
+end)
+
+ResetList.MouseButton1Click:Connect(function()
+    table.clear(PRIORITY_IDS)
+    FarmStatus.Text = "● PRIORITY LIST CLEARED"
+end)
+
+-- walk to a spot (stops early if you turn the farm off)
+local function walkTo(hum, root, pos, timeout)
+    hum:MoveTo(pos)
+    local t = tick()
+    repeat
+        task.wait(0.1)
+        local flat = Vector3.new(root.Position.X - pos.X, 0, root.Position.Z - pos.Z).Magnitude
+    until flat < 4 or tick() - t > timeout or not farm.farm or flying
+end
+
+-- AUTO DIG loop
+task.spawn(function()
+    while GUI.Parent do
+        task.wait(0.12)
+        if farm.dig then
+            local char = Player.Character
+            local tool = char and char:FindFirstChildOfClass("Tool")
+            if tool then
+                pcall(function() tool:Activate() end)
+            end
+            pcall(function()
+                ReplicatedStorage.Events.ToolCollect:FireServer()
+            end)
+        end
+    end
+end)
+
+-- AUTO BUBBLE loop
+task.spawn(function()
+    while GUI.Parent do
+        task.wait(0.3)
+        if farm.bubble then
+            local char = Player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local particles = workspace:FindFirstChild("Particles")
+            if root and particles then
+                for _, p in ipairs(particles:GetDescendants()) do
+                    if p:IsA("BasePart") and p.Name:lower():find("bubble")
+                        and (p.Position - root.Position).Magnitude <= BUBBLE_RANGE then
+                        pcall(function()
+                            if firetouchinterest then
+                                firetouchinterest(root, p, 0)
+                                firetouchinterest(root, p, 1)
+                            end
+                        end)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- AUTO FARM loop
+task.spawn(function()
+    while GUI.Parent do
+        task.wait(0.1)
+        if farm.farm and farmOrigin and not flying then
+            local char = Player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+            if root and hum and hum.Health > 0 then
+                local token = bestToken(root, farmOrigin, TOKEN_RANGE)
+                if token then
+                    FarmStatus.Text = "● COLLECTING TOKEN"
+                    walkTo(hum, root, token.Position, 2)
+                else
+                    FarmStatus.Text = "● FARMING"
+                    local angle = math.random() * math.pi * 2
+                    local dist = math.random() * FARM_RADIUS
+                    local spot = farmOrigin + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
+                    walkTo(hum, root, spot, 3)
+                end
+            end
+        end
+    end
+end)
+
+--==================================================
 -- TAB SWITCHING
 --==================================================
 local function switchTab(page)
     AimPage.Visible = page == "aim"
     TPPage.Visible = page == "tp"
+    FarmPage.Visible = page == "farm"
 
-    AimTab:SetAttribute("BaseColor", page == "aim" and Active or Panel)
-    TPTab:SetAttribute("BaseColor", page == "tp" and Active or Panel)
-
-    AimTab.BackgroundColor3 = page == "aim" and Active or Panel
-    TPTab.BackgroundColor3 = page == "tp" and Active or Panel
+    local tabs = { aim = AimTab, tp = TPTab, farm = FarmTab }
+    for name, btn in pairs(tabs) do
+        local color = (name == page) and Active or Panel
+        btn:SetAttribute("BaseColor", color)
+        btn.BackgroundColor3 = color
+    end
 end
 
 AimTab.MouseButton1Click:Connect(function() switchTab("aim") end)
 TPTab.MouseButton1Click:Connect(function() switchTab("tp") end)
+FarmTab.MouseButton1Click:Connect(function() switchTab("farm") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V3.2 LOADED")
+print("[TP AIMBOT] V4.0 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

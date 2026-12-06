@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 
 local Player = Players.LocalPlayer
 
+print("[TP AIMBOT] loading...")
+
 -- SETTINGS
 local Green = Color3.fromRGB(65, 220, 145)
 local Dark = Color3.fromRGB(15, 18, 22)
@@ -301,7 +303,7 @@ local SideLabel = Instance.new("TextLabel")
 SideLabel.Position = UDim2.new(0, 15, 1, -40)
 SideLabel.Size = UDim2.new(1, -20, 0, 20)
 SideLabel.BackgroundTransparency = 1
-SideLabel.Text = "VERSION 4.4"
+SideLabel.Text = "VERSION 4.5"
 SideLabel.TextColor3 = Muted
 SideLabel.Font = Enum.Font.Gotham
 SideLabel.TextSize = 10
@@ -463,7 +465,10 @@ local goToPine, goToBase
 local goingToField = false
 local mode = "field" -- "field" = farming Pine, "hive" = going to / making honey
 local hiveStart = 0
-local VirtualInputManager = game:GetService("VirtualInputManager")
+local VirtualInputManager
+pcall(function()
+    VirtualInputManager = game:GetService("VirtualInputManager")
+end)
 
 -- Token priority, first = most wanted.
 -- Easiest way to fill this: stand next to a token and press ADD NEAREST TOKEN.
@@ -1013,5 +1018,5 @@ SpeedTab.MouseButton1Click:Connect(function() switchTab("speed") end)
 
 switchTab("tp")
 
-print("[TP AIMBOT] V4.4 LOADED")
+print("[TP AIMBOT] V4.5 LOADED")
 print("[TP AIMBOT] 3 LOCATIONS READY")

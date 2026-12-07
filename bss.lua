@@ -569,7 +569,6 @@ local target = nil
 local lastScan = 0
 local pathPoints, pathIdx, pathKey = {}, 1, ""
 local wpSince = 0
-local stuckPos, stuckSince = nil, 0
 local lastTick = tick()
 
 local farmConn
@@ -659,7 +658,8 @@ farmConn = RunService.Heartbeat:Connect(function()
         end
     end
 
-  
+end)
+
 --==================================================
 -- BACKGROUND LOOPS
 --==================================================

@@ -634,7 +634,7 @@ farmConn = RunService.Heartbeat:Connect(function()
             tried[target] = now
             target = nil
         else
-            if dy > 4 and flat < 12 then hum.Jump = true end
+            -- Walk toward the token without auto-jumping.
             hum:MoveTo(pos)
         end
     else

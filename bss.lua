@@ -18,7 +18,7 @@ end)
 local Player = Players.LocalPlayer
 local HUB_NAME = "NECTAR"
 local TAGLINE = "BEE SWARM SUITE"
-local VERSION = "v6.1"
+local VERSION = "v6.2"
 
 print("[" .. HUB_NAME .. "] loading...")
 

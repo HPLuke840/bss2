@@ -1,5 +1,5 @@
 --==================================================
--- NECTAR | Bee Swarm suite | v6.0
+-- NECTAR | Bee Swarm suite | v6.3
 --==================================================
 
 local Players = game:GetService("Players")
@@ -18,7 +18,7 @@ end)
 local Player = Players.LocalPlayer
 local HUB_NAME = "NECTAR"
 local TAGLINE = "BEE SWARM SUITE"
-local VERSION = "v6.2"
+local VERSION = "v6.3"
 
 print("[" .. HUB_NAME .. "] loading...")
 
@@ -26,19 +26,20 @@ print("[" .. HUB_NAME .. "] loading...")
 -- THEME
 --==================================================
 local C = {
-    bg = Color3.fromRGB(11, 12, 16),
-    bg2 = Color3.fromRGB(17, 18, 25),
-    side = Color3.fromRGB(14, 15, 20),
-    panel = Color3.fromRGB(22, 24, 32),
-    panel2 = Color3.fromRGB(31, 34, 45),
-    line = Color3.fromRGB(52, 56, 72),
-    text = Color3.fromRGB(244, 245, 248),
-    muted = Color3.fromRGB(124, 132, 150),
-    accent = Color3.fromRGB(255, 184, 44),
-    accent2 = Color3.fromRGB(255, 130, 52),
-    accentHover = Color3.fromRGB(255, 214, 110),
-    good = Color3.fromRGB(98, 226, 148),
-    bad = Color3.fromRGB(255, 96, 110),
+    -- Flat charcoal palette with a restrained honey-gold accent.
+    bg = Color3.fromRGB(18, 20, 23),
+    bg2 = Color3.fromRGB(22, 24, 27),
+    side = Color3.fromRGB(20, 22, 25),
+    panel = Color3.fromRGB(27, 30, 34),
+    panel2 = Color3.fromRGB(36, 40, 45),
+    line = Color3.fromRGB(56, 61, 68),
+    text = Color3.fromRGB(231, 233, 236),
+    muted = Color3.fromRGB(145, 152, 160),
+    accent = Color3.fromRGB(211, 166, 78),
+    accent2 = Color3.fromRGB(190, 145, 62),
+    accentHover = Color3.fromRGB(229, 190, 112),
+    good = Color3.fromRGB(116, 190, 139),
+    bad = Color3.fromRGB(208, 104, 104),
 }
 
 local WIN_W, WIN_H = 680, 440
@@ -966,7 +967,7 @@ local function makeText(parent, str, pos, size, color, font, ts, align)
     }, parent)
 end
 
--- a soft dark card
+-- restrained card and button styling; no gradients or oversized hover effects.
 local function makeCard(parent, pos, size)
     local f = new("Frame", {
         Position = pos,
@@ -974,56 +975,45 @@ local function makeCard(parent, pos, size)
         BackgroundColor3 = C.panel,
         BorderSizePixel = 0,
     }, parent)
-    round(f, 12)
-    outline(f, C.line, 0.55)
-    gradient(f, Color3.fromRGB(255, 255, 255), Color3.fromRGB(226, 228, 236), 90)
+    round(f, 7)
+    outline(f, C.line, 0.25)
     return f
 end
 
--- style: nil (normal), "accent" or "danger". Buttons grow on hover and shrink when pressed.
+-- style: nil (normal), "accent" or "danger".
 local function makeButton(parent, str, pos, size, style)
     local b = new("TextButton", {
         Position = pos,
         Size = size,
         Text = str,
-        Font = Enum.Font.GothamBold,
+        Font = Enum.Font.GothamMedium,
         TextSize = 12,
         AutoButtonColor = false,
         BorderSizePixel = 0,
     }, parent)
-    round(b, 10)
-    local sc = new("UIScale", { Scale = 1 }, b)
+    round(b, 6)
 
     local base, hover
     if style == "accent" then
-        b.BackgroundColor3 = Color3.new(1, 1, 1)
+        base, hover = C.accent, C.accentHover
         b.TextColor3 = C.bg
-        gradient(b, C.accentHover, C.accent2, 20)
-        base, hover = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
     elseif style == "danger" then
-        b.BackgroundColor3 = Color3.fromRGB(44, 26, 33)
+        base, hover = Color3.fromRGB(54, 34, 38), Color3.fromRGB(68, 40, 45)
         b.TextColor3 = C.bad
-        outline(b, C.bad, 0.7)
-        base, hover = Color3.fromRGB(44, 26, 33), Color3.fromRGB(62, 32, 41)
+        outline(b, Color3.fromRGB(116, 67, 72), 0.35)
     else
-        b.BackgroundColor3 = C.panel2
+        base, hover = C.panel2, Color3.fromRGB(46, 51, 57)
         b.TextColor3 = C.text
-        outline(b, C.line, 0.5)
-        base, hover = C.panel2, C.line
+        outline(b, C.line, 0.3)
     end
-
-    local function grow(s) TweenService:Create(sc, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Scale = s }):Play() end
+    b.BackgroundColor3 = base
 
     b.MouseEnter:Connect(function()
-        grow(1.04)
-        if base ~= hover then TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = hover }):Play() end
+        TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = hover }):Play()
     end)
     b.MouseLeave:Connect(function()
-        grow(1)
-        if base ~= hover then TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = base }):Play() end
+        TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = base }):Play()
     end)
-    b.MouseButton1Down:Connect(function() grow(0.95) end)
-    b.MouseButton1Up:Connect(function() grow(1.04) end)
     return b
 end
 
@@ -1042,8 +1032,7 @@ local function toggleRow(parent, y, title, desc, onChange, initial)
         BorderSizePixel = 0,
     }, row)
     round(track, 12)
-    local trackGrad = gradient(track, C.accentHover, C.accent2, 0)
-    trackGrad.Enabled = false
+    -- Solid switch track, no gradient.
 
     local knob = new("Frame", {
         Position = UDim2.fromOffset(3, 3),
@@ -1062,11 +1051,10 @@ local function toggleRow(parent, y, title, desc, onChange, initial)
     local on = false
     local function paint(animate)
         local info = TweenInfo.new(animate and 0.15 or 0)
-        trackGrad.Enabled = on
-        TweenService:Create(track, info, { BackgroundColor3 = on and Color3.new(1, 1, 1) or C.line }):Play()
+        TweenService:Create(track, info, { BackgroundColor3 = on and C.accent or C.line }):Play()
         TweenService:Create(knob, info, {
             Position = on and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3),
-            BackgroundColor3 = on and C.bg or C.text,
+            BackgroundColor3 = C.text,
         }):Play()
     end
 
@@ -1115,8 +1103,8 @@ local function selectorRow(parent, y, title, initial, onStep)
 end
 
 local function pageHeader(page, title, subtitle)
-    makeText(page, title, UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 26), C.text, Enum.Font.GothamBold, 20)
-    makeText(page, subtitle, UDim2.fromOffset(0, 26), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 11)
+    makeText(page, title, UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 26), C.text, Enum.Font.GothamSemibold, 18)
+    makeText(page, subtitle, UDim2.fromOffset(0, 26), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 10)
 end
 
 local function coordText(v)
@@ -1154,9 +1142,8 @@ local Main = new("Frame", {
     ClipsDescendants = true,
     Visible = false,
 }, GUI)
-round(Main, 18)
-outline(Main, C.accent, 0.7, 1.5)
-gradient(Main, Color3.fromRGB(255, 255, 255), Color3.fromRGB(208, 210, 220), 90)
+round(Main, 8)
+outline(Main, C.line, 0.1, 1)
 new("UIScale", { Scale = fitScale() }, Main)
 
 -- header
@@ -1165,7 +1152,7 @@ local Header = new("Frame", {
     BackgroundColor3 = C.panel,
     BorderSizePixel = 0,
 }, Main)
-round(Header, 18)
+round(Header, 8)
 new("Frame", {
     Position = UDim2.fromOffset(0, 40),
     Size = UDim2.new(1, 0, 0, 18),
@@ -1175,44 +1162,32 @@ new("Frame", {
 
 local accentLine = new("Frame", {
     Position = UDim2.fromOffset(0, 58),
-    Size = UDim2.new(1, 0, 0, 2),
-    BackgroundColor3 = Color3.new(1, 1, 1),
+    Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = C.line,
     BorderSizePixel = 0,
 }, Main)
-new("UIGradient", {
-    Color = ColorSequence.new(C.accent, C.accent2),
-    Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0),
-        NumberSequenceKeypoint.new(0.6, 0.35),
-        NumberSequenceKeypoint.new(1, 1),
-    }),
-}, accentLine)
 
--- logo: a tilted rounded square with an N
+-- Simple square mark and compact wordmark.
 local logo = new("Frame", {
-    Position = UDim2.fromOffset(18, 14),
-    Size = UDim2.fromOffset(30, 30),
-    BackgroundColor3 = Color3.new(1, 1, 1),
+    Position = UDim2.fromOffset(17, 15),
+    Size = UDim2.fromOffset(26, 26),
+    BackgroundColor3 = C.accent,
     BorderSizePixel = 0,
-    Rotation = 45,
 }, Header)
-round(logo, 9)
-gradient(logo, C.accentHover, C.accent2, 90)
-local logoN = makeText(Header, "N", UDim2.fromOffset(18, 14), UDim2.fromOffset(30, 30), C.bg, Enum.Font.GothamBlack, 17, Enum.TextXAlignment.Center)
+round(logo, 5)
+makeText(logo, "N", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), C.bg, Enum.Font.GothamBold, 15, Enum.TextXAlignment.Center)
 
-makeText(Header, HUB_NAME, UDim2.fromOffset(60, 8), UDim2.fromOffset(200, 26), C.text, Enum.Font.GothamBlack, 21)
-makeText(Header, TAGLINE, UDim2.fromOffset(61, 34), UDim2.fromOffset(160, 14), C.muted, Enum.Font.GothamMedium, 10)
+makeText(Header, HUB_NAME, UDim2.fromOffset(53, 7), UDim2.fromOffset(100, 25), C.text, Enum.Font.GothamSemibold, 18)
+makeText(Header, TAGLINE, UDim2.fromOffset(54, 32), UDim2.fromOffset(160, 14), C.muted, Enum.Font.Gotham, 9)
 
--- version pill
 local pill = new("Frame", {
-    Position = UDim2.fromOffset(160, 13),
-    Size = UDim2.fromOffset(40, 18),
+    Position = UDim2.fromOffset(145, 16),
+    Size = UDim2.fromOffset(42, 18),
     BackgroundColor3 = C.panel2,
     BorderSizePixel = 0,
 }, Header)
-round(pill, 9)
-outline(pill, C.accent, 0.6)
-makeText(pill, VERSION, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), C.accent, Enum.Font.GothamBold, 10, Enum.TextXAlignment.Center)
+round(pill, 5)
+makeText(pill, VERSION, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), C.accent, Enum.Font.GothamMedium, 9, Enum.TextXAlignment.Center)
 
 local MinBtn = makeButton(Header, "-", UDim2.new(1, -90, 0, 13), UDim2.fromOffset(32, 32))
 local CloseBtn = makeButton(Header, "x", UDim2.new(1, -52, 0, 13), UDim2.fromOffset(32, 32), "danger")
@@ -1267,8 +1242,8 @@ local toast = new("TextLabel", {
     Visible = false,
     ZIndex = 20,
 }, GUI)
-round(toast, 12)
-outline(toast, C.accent, 0.5)
+round(toast, 6)
+outline(toast, C.line, 0.2)
 local toastBar = new("Frame", {
     Position = UDim2.fromOffset(0, 8),
     Size = UDim2.new(0, 4, 1, -16),
@@ -1325,38 +1300,37 @@ local function switchTab(id)
 end
 
 local TABS = {
-    { "home", "HOME", "🏠" },
-    { "farm", "FARM", "🌻" },
-    { "prio", "COLLECT", "🎯" },
-    { "fields", "FIELDS", "🧭" },
-    { "vic", "VIC", "⚔" },
-    { "speed", "SPEED", "⚡" },
-    { "settings", "SETTINGS", "⚙" },
+    { "home", "OVERVIEW" },
+    { "farm", "FARM" },
+    { "prio", "TOKENS" },
+    { "fields", "FIELDS" },
+    { "vic", "HUNT" },
+    { "speed", "SPEED" },
+    { "settings", "SETTINGS" },
 }
 
 for i, t in ipairs(TABS) do
     local b = new("TextButton", {
-        Position = UDim2.fromOffset(10, 12 + (i - 1) * 38),
-        Size = UDim2.new(1, -22, 0, 34),
+        Position = UDim2.fromOffset(10, 10 + (i - 1) * 36),
+        Size = UDim2.new(1, -22, 0, 32),
         BackgroundColor3 = C.panel2,
         BackgroundTransparency = 1,
         Text = "",
         AutoButtonColor = false,
         BorderSizePixel = 0,
     }, Sidebar)
-    round(b, 10)
+    round(b, 6)
 
     local bar = new("Frame", {
-        Position = UDim2.fromOffset(0, 7),
-        Size = UDim2.fromOffset(3, 20),
+        Position = UDim2.fromOffset(0, 6),
+        Size = UDim2.fromOffset(2, 20),
         BackgroundColor3 = C.accent,
         BorderSizePixel = 0,
         Visible = false,
     }, b)
     round(bar, 2)
 
-    makeText(b, t[3], UDim2.fromOffset(12, 0), UDim2.fromOffset(24, 34), C.text, Enum.Font.GothamBold, 15, Enum.TextXAlignment.Center)
-    local label = makeText(b, t[2], UDim2.fromOffset(42, 0), UDim2.new(1, -42, 1, 0), C.muted, Enum.Font.GothamBold, 12)
+    local label = makeText(b, t[2], UDim2.fromOffset(14, 0), UDim2.new(1, -22, 1, 0), C.muted, Enum.Font.GothamMedium, 11)
     b.MouseButton1Click:Connect(function() switchTab(t[1]) end)
     tabButtons[t[1]] = { btn = b, bar = bar, label = label }
 end
@@ -1365,15 +1339,15 @@ end
 do
     local me = makeCard(Sidebar, UDim2.new(0, 10, 1, -58), UDim2.new(1, -22, 0, 46))
     local av = new("ImageLabel", {
-        Position = UDim2.fromOffset(8, 7),
-        Size = UDim2.fromOffset(32, 32),
+        Position = UDim2.fromOffset(8, 9),
+        Size = UDim2.fromOffset(28, 28),
         BackgroundColor3 = C.panel2,
         BorderSizePixel = 0,
         Image = "",
     }, me)
-    round(av, 16)
-    makeText(me, Player.DisplayName, UDim2.fromOffset(46, 7), UDim2.new(1, -52, 0, 16), C.text, Enum.Font.GothamBold, 11)
-    makeText(me, "ready to farm", UDim2.fromOffset(46, 23), UDim2.new(1, -52, 0, 14), C.muted, Enum.Font.Gotham, 9)
+    round(av, 14)
+    makeText(me, Player.DisplayName, UDim2.fromOffset(44, 7), UDim2.new(1, -50, 0, 16), C.text, Enum.Font.GothamMedium, 10)
+    makeText(me, "LOCAL PLAYER", UDim2.fromOffset(44, 23), UDim2.new(1, -50, 0, 12), C.muted, Enum.Font.Gotham, 8)
 
     task.spawn(function()
         local ok, img = pcall(function()
@@ -1392,29 +1366,20 @@ local setFarmUI, setDigUI, setBubbleUI, setHuntUI, setSpeedUI
 -- HOME PAGE
 --==================================================
 local Home = makePage("home")
-pageHeader(Home, "Welcome, " .. Player.DisplayName, "Your farm at a glance")
+pageHeader(Home, "Overview", "Current session")
 
-local function statCard(x, y, icon, title)
+local function statCard(x, y, title)
     local card = makeCard(Home, UDim2.fromOffset(x, y), UDim2.fromOffset(156, 66))
-    local ib = new("Frame", {
-        Position = UDim2.fromOffset(10, 12),
-        Size = UDim2.fromOffset(30, 30),
-        BackgroundColor3 = C.accent,
-        BackgroundTransparency = 0.85,
-        BorderSizePixel = 0,
-    }, card)
-    round(ib, 9)
-    makeText(ib, icon, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), C.accent, Enum.Font.GothamBold, 14, Enum.TextXAlignment.Center)
-    makeText(card, title, UDim2.fromOffset(48, 10), UDim2.new(1, -54, 0, 14), C.muted, Enum.Font.GothamBold, 9)
-    return makeText(card, "-", UDim2.fromOffset(48, 26), UDim2.new(1, -54, 0, 28), C.text, Enum.Font.GothamBold, 16)
+    makeText(card, title, UDim2.fromOffset(13, 9), UDim2.new(1, -24, 0, 14), C.muted, Enum.Font.GothamMedium, 9)
+    return makeText(card, "-", UDim2.fromOffset(13, 27), UDim2.new(1, -24, 0, 27), C.text, Enum.Font.GothamSemibold, 17)
 end
 
-local statState = statCard(0, 54, "●", "STATE")
-local statField = statCard(168, 54, "🌻", "FIELD")
-local statSpeed = statCard(336, 54, "⚡", "WALK SPEED")
-local statTime = statCard(0, 130, "⏱", "SESSION")
-local statCollected = statCard(168, 130, "✦", "TOKENS GOT")
-local statRate = statCard(336, 130, "↗", "PER MINUTE")
+local statState = statCard(0, 54, "STATE")
+local statField = statCard(168, 54, "FIELD")
+local statSpeed = statCard(336, 54, "WALK SPEED")
+local statTime = statCard(0, 130, "SESSION")
+local statCollected = statCard(168, 130, "TOKENS COLLECTED")
+local statRate = statCard(336, 130, "TOKENS / MIN")
 
 local homeStart = makeButton(Home, "START FARM", UDim2.fromOffset(0, 212), UDim2.new(0.5, -6, 0, 44), "accent")
 local homeStop = makeButton(Home, "STOP EVERYTHING", UDim2.new(0.5, 6, 0, 212), UDim2.new(0.5, -6, 0, 44), "danger")
@@ -1422,8 +1387,8 @@ homeStart.TextSize = 14
 homeStop.TextSize = 14
 
 local tipCard = makeCard(Home, UDim2.fromOffset(0, 268), UDim2.new(1, 0, 0, 46))
-makeText(tipCard, "TIP", UDim2.fromOffset(14, 6), UDim2.fromOffset(60, 14), C.accent, Enum.Font.GothamBold, 10)
-makeText(tipCard, "Open the COLLECT tab to pick which tokens matter most.", UDim2.fromOffset(14, 22), UDim2.new(1, -28, 0, 16), C.muted, Enum.Font.Gotham, 11)
+makeText(tipCard, "NOTE", UDim2.fromOffset(14, 6), UDim2.fromOffset(60, 14), C.accent, Enum.Font.GothamMedium, 9)
+makeText(tipCard, "Token preferences are available in the TOKENS tab.", UDim2.fromOffset(14, 22), UDim2.new(1, -28, 0, 16), C.muted, Enum.Font.Gotham, 10)
 
 --==================================================
 -- FARM PAGE
@@ -1572,7 +1537,7 @@ addTokenRow = function(id)
         BorderSizePixel = 0,
     }, track)
     round(fill, 4)
-    gradient(fill, C.accentHover, C.accent2, 0)
+    fill.BackgroundColor3 = C.accent
 
     local knob = new("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1718,7 +1683,7 @@ local function spotCard(spot, order)
         BorderSizePixel = 0,
     }, card)
     round(dot, 2)
-    gradient(dot, C.accentHover, C.accent2, 90)
+    dot.BackgroundColor3 = C.accent
 
     makeText(card, spot.name, UDim2.fromOffset(28, 8), UDim2.new(1, -150, 0, 20), C.text, Enum.Font.GothamBold, 14)
     local coords = makeText(card, coordText(spot.coords), UDim2.fromOffset(28, 29), UDim2.new(1, -150, 0, 16), C.muted, Enum.Font.Gotham, 10)
@@ -2034,9 +1999,9 @@ local Fab = new("TextButton", {
     ZIndex = 30,
     Visible = false,
 }, GUI)
-round(Fab, 23)
-gradient(Fab, C.accentHover, C.accent2, 45)
-outline(Fab, C.bg, 0.2, 2)
+round(Fab, 7)
+Fab.BackgroundColor3 = C.accent
+outline(Fab, C.line, 0.15, 1)
 
 local uiReady = false
 
@@ -2075,164 +2040,49 @@ task.spawn(function()
         Active = true,
         ZIndex = 50,
     }, GUI)
-    new("UIGradient", {
-        Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(26, 24, 34), Color3.fromRGB(9, 10, 13)),
-    }, L)
 
-    -- floating sparks
-    local alive = true
-    task.spawn(function()
-        while alive and L.Parent do
-            local size = math.random(4, 10)
-            local x = math.random()
-            local p = new("Frame", {
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(x, 0, 1.05, 0),
-                Size = UDim2.fromOffset(size, size),
-                BackgroundColor3 = (math.random() > 0.5) and C.accent or C.accent2,
-                BackgroundTransparency = 0.55,
-                BorderSizePixel = 0,
-                ZIndex = 50,
-            }, L)
-            round(p, size)
-            local t = math.random(25, 45) / 10
-            TweenService:Create(p, TweenInfo.new(t, Enum.EasingStyle.Linear), {
-                Position = UDim2.new(x, 0, -0.05, 0),
-                BackgroundTransparency = 1,
-            }):Play()
-            task.delay(t, function() p:Destroy() end)
-            task.wait(0.1)
-        end
-    end)
-
-    -- spinning ring with the logo letter inside
-    local ring = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.3),
-        Size = UDim2.fromOffset(78, 78),
-        BackgroundTransparency = 1,
-        ZIndex = 51,
-    }, L)
-    round(ring, 39)
-    local ringStroke = new("UIStroke", { Thickness = 5, Color = Color3.new(1, 1, 1) }, ring)
-    local ringGrad = new("UIGradient", {
-        Color = ColorSequence.new(C.accentHover, C.accent2),
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0),
-            NumberSequenceKeypoint.new(0.55, 0.1),
-            NumberSequenceKeypoint.new(0.56, 1),
-            NumberSequenceKeypoint.new(1, 1),
-        }),
-    }, ringStroke)
-    TweenService:Create(ringGrad, TweenInfo.new(1.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 }):Play()
-
-    new("TextLabel", {
+    local panel = new("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Text = "N",
-        TextColor3 = C.accent,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 34,
-        ZIndex = 52,
-    }, ring)
-
-    local title = new("TextLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.46),
-        Size = UDim2.fromOffset(520, 70),
-        BackgroundTransparency = 1,
-        Text = HUB_NAME,
-        TextColor3 = Color3.new(1, 1, 1),
-        Font = Enum.Font.GothamBlack,
-        TextSize = 62,
-        ZIndex = 51,
-    }, L)
-    gradient(title, C.accentHover, C.accent2, 0)
-
-    new("TextLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.54),
-        Size = UDim2.fromOffset(420, 20),
-        BackgroundTransparency = 1,
-        Text = TAGLINE .. "   " .. VERSION,
-        TextColor3 = C.muted,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 13,
-        ZIndex = 51,
-    }, L)
-
-    local track = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.64),
-        Size = UDim2.fromOffset(340, 8),
-        BackgroundColor3 = C.panel2,
+        Size = UDim2.fromOffset(360, 142),
+        BackgroundColor3 = C.panel,
         BorderSizePixel = 0,
         ZIndex = 51,
     }, L)
-    round(track, 4)
+    round(panel, 7)
+    outline(panel, C.line, 0.15)
+
+    makeText(panel, HUB_NAME, UDim2.fromOffset(18, 14), UDim2.fromOffset(180, 26), C.text, Enum.Font.GothamSemibold, 20)
+    makeText(panel, VERSION .. "  /  " .. TAGLINE, UDim2.fromOffset(19, 41), UDim2.fromOffset(250, 16), C.muted, Enum.Font.Gotham, 9)
+
+    local track = new("Frame", {
+        Position = UDim2.fromOffset(19, 82),
+        Size = UDim2.new(1, -38, 0, 5),
+        BackgroundColor3 = C.line,
+        BorderSizePixel = 0,
+        ZIndex = 52,
+    }, panel)
+    round(track, 3)
 
     local fill = new("Frame", {
         Size = UDim2.fromScale(0, 1),
-        BackgroundColor3 = Color3.new(1, 1, 1),
+        BackgroundColor3 = C.accent,
         BorderSizePixel = 0,
-        ZIndex = 52,
+        ZIndex = 53,
     }, track)
-    round(fill, 4)
-    gradient(fill, C.accentHover, C.accent2, 0)
+    round(fill, 3)
 
-    local stat = new("TextLabel", {
-        AnchorPoint = Vector2.new(0, 0),
-        Position = UDim2.new(0.5, -170, 0.64, 14),
-        Size = UDim2.fromOffset(260, 18),
-        BackgroundTransparency = 1,
-        Text = "Starting...",
-        TextColor3 = C.text,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 51,
-    }, L)
-
-    local pct = new("TextLabel", {
-        Position = UDim2.new(0.5, 90, 0.64, 14),
-        Size = UDim2.fromOffset(80, 18),
-        BackgroundTransparency = 1,
-        Text = "0%",
-        TextColor3 = C.accent,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        ZIndex = 51,
-    }, L)
-
-    local tipLabel = new("TextLabel", {
-        AnchorPoint = Vector2.new(0.5, 0),
-        Position = UDim2.new(0.5, 0, 0.64, 50),
-        Size = UDim2.fromOffset(420, 18),
-        BackgroundTransparency = 1,
-        Text = "",
-        TextColor3 = C.muted,
-        Font = Enum.Font.Gotham,
-        TextSize = 12,
-        ZIndex = 51,
-    }, L)
+    local status = makeText(panel, "Starting", UDim2.fromOffset(19, 96), UDim2.new(1, -82, 0, 18), C.muted, Enum.Font.Gotham, 10)
+    status.ZIndex = 52
+    local pct = makeText(panel, "0%", UDim2.new(1, -58, 0, 96), UDim2.fromOffset(39, 18), C.accent, Enum.Font.GothamMedium, 10, Enum.TextXAlignment.Right)
+    pct.ZIndex = 52
 
     local steps = {
-        "Loading modules...",
-        "Reading the map...",
-        "Finding your fields...",
-        "Calibrating the farm...",
+        "Starting",
+        "Loading interface",
+        "Preparing controls",
+        "Finishing setup",
         "Ready",
-    }
-    local tips = {
-        "Tip: set a token to 0 in Token Priority to ignore it.",
-        "Tip: stand on your hive pad and tap SET BASE.",
-        "Tip: Hunt mode cycles every field for the Vicious Bee.",
-        "Tip: tap the N button to hide or show the menu.",
-        "Tip: your settings save automatically.",
     }
 
     local lastStep = 0
@@ -2242,37 +2092,33 @@ task.spawn(function()
         local stepIdx = math.min(#steps, math.floor(i / 100 * #steps) + 1)
         if stepIdx ~= lastStep then
             lastStep = stepIdx
-            stat.Text = steps[stepIdx]
-            tipLabel.Text = tips[stepIdx]
+            status.Text = steps[stepIdx]
         end
         task.wait(0.028)
     end
-    task.wait(0.25)
+    task.wait(0.2)
 
-    -- fade out
-    alive = false
     for _, d in ipairs(L:GetDescendants()) do
         if d:IsA("TextLabel") then
-            TweenService:Create(d, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+            TweenService:Create(d, TweenInfo.new(0.2), { TextTransparency = 1 }):Play()
         elseif d:IsA("Frame") then
-            TweenService:Create(d, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(d, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
         elseif d:IsA("UIStroke") then
-            TweenService:Create(d, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+            TweenService:Create(d, TweenInfo.new(0.2), { Transparency = 1 }):Play()
         end
     end
-    TweenService:Create(L, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
-    task.wait(0.45)
+    TweenService:Create(L, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+    task.wait(0.25)
     L:Destroy()
 
     -- show the window
     local scale = Main:FindFirstChildOfClass("UIScale")
     local target = fitScale()
-    scale.Scale = target * 0.88
+    scale.Scale = target * 0.96
     Main.Visible = true
     Fab.Visible = true
-    TweenService:Create(scale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = target }):Play()
+    TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = target }):Play()
     uiReady = true
     notify(HUB_NAME .. " ready", C.accent)
 end)
-
 print("[" .. HUB_NAME .. "] " .. VERSION .. " LOADED")

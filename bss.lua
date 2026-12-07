@@ -659,22 +659,7 @@ farmConn = RunService.Heartbeat:Connect(function()
         end
     end
 
-    -- anti-stuck: if we barely moved in a second, jump and pick something else
-    if now - stuckSince > 1 then
-        if stuckPos and (root.Position - stuckPos).Magnitude < 1.2 then
-            hum.Jump = true
-            if target then
-                tried[target] = now
-                target = nil
-            elseif #pathPoints > 0 then
-                pathIdx = pathIdx % #pathPoints + 1
-            end
-        end
-        stuckPos = root.Position
-        stuckSince = now
-    end
-end)
-
+  
 --==================================================
 -- BACKGROUND LOOPS
 --==================================================

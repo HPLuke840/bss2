@@ -1,5 +1,5 @@
 --==================================================
--- NECTAR | Bee Swarm suite | v6.3
+-- NECTAR | Bee Swarm suite | v6.4
 --==================================================
 
 local Players = game:GetService("Players")
@@ -18,7 +18,7 @@ end)
 local Player = Players.LocalPlayer
 local HUB_NAME = "NECTAR"
 local TAGLINE = "BEE SWARM SUITE"
-local VERSION = "v6.3"
+local VERSION = "v6.4"
 
 print("[" .. HUB_NAME .. "] loading...")
 
@@ -43,6 +43,246 @@ local C = {
 }
 
 local WIN_W, WIN_H = 680, 440
+
+--==================================================
+-- KEY SYSTEM
+--==================================================
+-- Edit this block to control who can use the hub.
+local KEY_SETTINGS = {
+    enabled = true,          -- false = nobody needs a key
+
+    -- keys that work (add as many as you like)
+    keys = {
+        "NECTAR-FREE-2026",
+    },
+
+    -- people who skip the key screen entirely
+    whitelistIds = {         -- Roblox UserIds (best: these never change)
+        -- 12345678,
+    },
+    whitelistNames = {       -- usernames (not display names), any capitals
+        -- "YourFriendName",
+    },
+
+    -- OPTIONAL: a raw text link (GitHub raw, Pastebin raw...) so you can change
+    -- keys and the whitelist without re-sending the script. One entry per line:
+    --   MY-KEY-123        <- a key
+    --   id:12345678       <- a UserId that skips the key
+    --   user:SomeName     <- a username that skips the key
+    --   # comment         <- ignored
+    keyUrl = "",
+
+    -- link copied to the clipboard when someone taps GET KEY (Discord invite etc.)
+    getKeyLink = "",
+
+    remember = true,         -- remember a working key so it isn't asked again
+}
+
+local KEY_FILE = "nectar_key.txt"
+
+local function keyGate()
+    if not KEY_SETTINGS.enabled then return true end
+
+    local function trim(s)
+        return (tostring(s):gsub("^%s+", ""):gsub("%s+$", ""))
+    end
+
+    local keys, ids, names = {}, {}, {}
+    local function addKey(k)
+        k = trim(k)
+        if k ~= "" then keys[k] = true end
+    end
+    for _, k in ipairs(KEY_SETTINGS.keys) do addKey(k) end
+    for _, id in ipairs(KEY_SETTINGS.whitelistIds) do
+        local n = tonumber(id)
+        if n then ids[n] = true end
+    end
+    for _, n in ipairs(KEY_SETTINGS.whitelistNames) do
+        names[trim(n):lower()] = true
+    end
+
+    -- pull extra keys / whitelist from the online list
+    if KEY_SETTINGS.keyUrl ~= "" then
+        local ok, body = pcall(function()
+            return game:HttpGet(KEY_SETTINGS.keyUrl)
+        end)
+        if ok and type(body) == "string" then
+            for line in body:gmatch("[^\r\n]+") do
+                line = trim(line)
+                local lower = line:lower()
+                if line == "" or line:sub(1, 1) == "#" then
+                    -- skip
+                elseif lower:sub(1, 3) == "id:" then
+                    local n = tonumber(trim(line:sub(4)))
+                    if n then ids[n] = true end
+                elseif lower:sub(1, 5) == "user:" then
+                    names[trim(line:sub(6)):lower()] = true
+                else
+                    addKey(line)
+                end
+            end
+        else
+            warn("[" .. HUB_NAME .. "] could not load the online key list")
+        end
+    end
+
+    -- whitelisted? straight in
+    if ids[Player.UserId] or names[Player.Name:lower()] then
+        print("[" .. HUB_NAME .. "] whitelisted, skipping key")
+        return true
+    end
+
+    -- saved key still valid? straight in
+    if KEY_SETTINGS.remember then
+        local ok, saved = pcall(function()
+            if readfile and isfile and isfile(KEY_FILE) then
+                return trim(readfile(KEY_FILE))
+            end
+        end)
+        if ok and saved and keys[saved] then
+            return true
+        end
+    end
+
+    -- key screen ------------------------------------------------
+    local function mk(class, props, parent)
+        local o = Instance.new(class)
+        for k, v in pairs(props or {}) do o[k] = v end
+        if parent then o.Parent = parent end
+        return o
+    end
+    local function corner(o, r) mk("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+    local function stroke(o, col) mk("UIStroke", { Color = col, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o) end
+
+    local holder = CoreGui
+    pcall(function()
+        local h = gethui()
+        if typeof(h) == "Instance" then holder = h end
+    end)
+    for _, h in ipairs({ CoreGui, holder }) do
+        pcall(function()
+            local old = h:FindFirstChild("NectarKey")
+            if old then old:Destroy() end
+        end)
+    end
+
+    local kGui = mk("ScreenGui", {
+        Name = "NectarKey",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    }, holder)
+
+    local panel = mk("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(340, 206),
+        BackgroundColor3 = C.panel,
+        BorderSizePixel = 0,
+    }, kGui)
+    corner(panel, 8)
+    stroke(panel, C.line)
+
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+    mk("UIScale", { Scale = math.clamp(math.min((vp.X - 24) / 340, (vp.Y - 24) / 206), 0.6, 1) }, panel)
+
+    local function label(text, pos, size, col, font, ts, align)
+        return mk("TextLabel", {
+            Position = pos, Size = size, BackgroundTransparency = 1, Text = text,
+            TextColor3 = col, Font = font, TextSize = ts,
+            TextXAlignment = align or Enum.TextXAlignment.Left,
+        }, panel)
+    end
+    local function button(text, pos, size, bg, fg)
+        local b = mk("TextButton", {
+            Position = pos, Size = size, BackgroundColor3 = bg, Text = text,
+            TextColor3 = fg, Font = Enum.Font.GothamMedium, TextSize = 12,
+            AutoButtonColor = true, BorderSizePixel = 0,
+        }, panel)
+        corner(b, 6)
+        return b
+    end
+
+    label(HUB_NAME .. "  /  KEY", UDim2.fromOffset(18, 14), UDim2.fromOffset(250, 24), C.text, Enum.Font.GothamSemibold, 18)
+    label("Enter your key to continue", UDim2.fromOffset(18, 38), UDim2.fromOffset(250, 14), C.muted, Enum.Font.Gotham, 10)
+
+    local closeK = button("x", UDim2.new(1, -44, 0, 14), UDim2.fromOffset(28, 28), Color3.fromRGB(54, 34, 38), C.bad)
+
+    local box = mk("TextBox", {
+        Position = UDim2.fromOffset(18, 66),
+        Size = UDim2.new(1, -36, 0, 38),
+        BackgroundColor3 = C.bg,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "Paste key here",
+        PlaceholderColor3 = C.muted,
+        TextColor3 = C.text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 13,
+        ClearTextOnFocus = false,
+    }, panel)
+    corner(box, 6)
+    stroke(box, C.line)
+
+    local check = button("CHECK KEY", UDim2.fromOffset(18, 114), UDim2.new(0.5, -22, 0, 36), C.accent, C.bg)
+    local getKey = button("GET KEY", UDim2.new(0.5, 4, 0, 114), UDim2.new(0.5, -22, 0, 36), C.panel2, C.text)
+
+    local msg = label("", UDim2.fromOffset(18, 160), UDim2.new(1, -36, 0, 30), C.muted, Enum.Font.Gotham, 11)
+    msg.TextWrapped = true
+
+    local result = nil
+    local lastTry = 0
+
+    local function tryKey()
+        if tick() - lastTry < 1 then return end
+        lastTry = tick()
+        local k = trim(box.Text)
+        if keys[k] then
+            msg.TextColor3 = C.good
+            msg.Text = "Key accepted, loading..."
+            if KEY_SETTINGS.remember then
+                pcall(function()
+                    if writefile then writefile(KEY_FILE, k) end
+                end)
+            end
+            task.wait(0.4)
+            result = true
+        else
+            msg.TextColor3 = C.bad
+            msg.Text = (k == "") and "Type a key first." or "Wrong key, try again."
+        end
+    end
+
+    check.MouseButton1Click:Connect(tryKey)
+    box.FocusLost:Connect(function(enter)
+        if enter then tryKey() end
+    end)
+
+    getKey.MouseButton1Click:Connect(function()
+        if KEY_SETTINGS.getKeyLink == "" then
+            msg.TextColor3 = C.muted
+            msg.Text = "Ask the owner of the script for a key."
+            return
+        end
+        local copied = pcall(function() setclipboard(KEY_SETTINGS.getKeyLink) end)
+        msg.TextColor3 = C.accent
+        msg.Text = copied and "Link copied to your clipboard." or KEY_SETTINGS.getKeyLink
+    end)
+
+    closeK.MouseButton1Click:Connect(function()
+        result = false
+    end)
+
+    repeat task.wait(0.1) until result ~= nil or not kGui.Parent
+    pcall(function() kGui:Destroy() end)
+    return result == true
+end
+
+if not keyGate() then
+    print("[" .. HUB_NAME .. "] no valid key, not loading")
+    return
+end
 
 --==================================================
 -- DATA

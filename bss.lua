@@ -1,5 +1,5 @@
 --==================================================
--- NECTAR | Bee Swarm suite | v6.4
+-- NECTAR | Bee Swarm suite | v6.5
 --==================================================
 
 local Players = game:GetService("Players")
@@ -18,7 +18,7 @@ end)
 local Player = Players.LocalPlayer
 local HUB_NAME = "NECTAR"
 local TAGLINE = "BEE SWARM SUITE"
-local VERSION = "v6.4"
+local VERSION = "v6.5"
 
 print("[" .. HUB_NAME .. "] loading...")
 
@@ -51,10 +51,20 @@ local WIN_W, WIN_H = 680, 440
 local KEY_SETTINGS = {
     enabled = true,          -- false = nobody needs a key
 
-    -- keys that work (add as many as you like)
-    keys = {
-        "NECTAR-FREE-2026",
+    -- DAILY KEY: a new key every day (changes at midnight UTC = midnight UK time
+    -- in winter, 1am in summer). The GitHub job posts the same key to Discord.
+    -- dailySecret MUST match the KEY_SECRET you set on GitHub. Make it long and random.
+    dailyKey = true,
+    dailySecret = "change-me-to-something-long-and-random",
+    dailyPrefix = "NECTAR",
+
+    -- ADMIN KEYS: never expire. Give these only to yourself / people you trust.
+    adminKeys = {
+        "CHANGE-THIS-ADMIN-KEY",
     },
+
+    -- extra keys that never expire (leave empty if you only want the daily key)
+    keys = {},
 
     -- people who skip the key screen entirely
     whitelistIds = {         -- Roblox UserIds (best: these never change)
@@ -80,6 +90,40 @@ local KEY_SETTINGS = {
 
 local KEY_FILE = "nectar_key.txt"
 
+-- FNV-1a 32-bit hash, written so it gives exactly the same numbers as the Python bot
+local function fnv1a(s)
+    local h = 2166136261
+    for i = 1, #s do
+        h = bit32.bxor(h, string.byte(s, i))
+        h = ((h % 256) * 16777216 + h * 403) % 4294967296
+    end
+    return h
+end
+
+local KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+local function utcDateString(t)
+    local d = os.date("!*t", t or os.time())
+    return string.format("%04d-%02d-%02d", d.year, d.month, d.day)
+end
+
+-- today's key, e.g. NECTAR-7KQ2-M9XD
+local function dailyKeyFor(dateStr)
+    local seed = KEY_SETTINGS.dailySecret .. "|" .. dateStr
+    local out = {}
+    for part = 1, 2 do
+        local h = fnv1a(seed .. "#" .. part)
+        local chunk = ""
+        for _ = 1, 4 do
+            local idx = h % 32 + 1
+            chunk = chunk .. KEY_ALPHABET:sub(idx, idx)
+            h = math.floor(h / 32)
+        end
+        out[part] = chunk
+    end
+    return KEY_SETTINGS.dailyPrefix .. "-" .. out[1] .. "-" .. out[2]
+end
+
 local function keyGate()
     if not KEY_SETTINGS.enabled then return true end
 
@@ -93,6 +137,10 @@ local function keyGate()
         if k ~= "" then keys[k] = true end
     end
     for _, k in ipairs(KEY_SETTINGS.keys) do addKey(k) end
+    for _, k in ipairs(KEY_SETTINGS.adminKeys) do addKey(k) end
+    if KEY_SETTINGS.dailyKey then
+        addKey(dailyKeyFor(utcDateString()))
+    end
     for _, id in ipairs(KEY_SETTINGS.whitelistIds) do
         local n = tonumber(id)
         if n then ids[n] = true end
@@ -205,7 +253,13 @@ local function keyGate()
     end
 
     label(HUB_NAME .. "  /  KEY", UDim2.fromOffset(18, 14), UDim2.fromOffset(250, 24), C.text, Enum.Font.GothamSemibold, 18)
-    label("Enter your key to continue", UDim2.fromOffset(18, 38), UDim2.fromOffset(250, 14), C.muted, Enum.Font.Gotham, 10)
+    local sub = "Enter your key to continue"
+    if KEY_SETTINGS.dailyKey then
+        local d = os.date("!*t")
+        local left = 86400 - (d.hour * 3600 + d.min * 60 + d.sec)
+        sub = string.format("Daily key from the Discord  |  resets in %dh %dm", math.floor(left / 3600), math.floor((left % 3600) / 60))
+    end
+    label(sub, UDim2.fromOffset(18, 38), UDim2.fromOffset(300, 14), C.muted, Enum.Font.Gotham, 10)
 
     local closeK = button("x", UDim2.new(1, -44, 0, 14), UDim2.fromOffset(28, 28), Color3.fromRGB(54, 34, 38), C.bad)
 
@@ -262,7 +316,7 @@ local function keyGate()
     getKey.MouseButton1Click:Connect(function()
         if KEY_SETTINGS.getKeyLink == "" then
             msg.TextColor3 = C.muted
-            msg.Text = "Ask the owner of the script for a key."
+            msg.Text = "Get today's key in the Discord server."
             return
         end
         local copied = pcall(function() setclipboard(KEY_SETTINGS.getKeyLink) end)

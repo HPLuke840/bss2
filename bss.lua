@@ -55,7 +55,7 @@ local KEY_SETTINGS = {
     -- in winter, 1am in summer). The GitHub job posts the same key to Discord.
     -- dailySecret MUST match the KEY_SECRET you set on GitHub. Make it long and random.
     dailyKey = true,
-    dailySecret = "change-me-to-something-long-and-random",
+    dailySecret = "BlueTiger_Cloud47_Moon91"
     dailyPrefix = "NECTAR",
 
     -- ADMIN KEYS: never expire. Give these only to yourself / people you trust.

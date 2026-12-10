@@ -44,6 +44,7 @@ local C = {
 
 local WIN_W, WIN_H = 680, 440
 
+do -- key system lives in its own block (keeps the main script under Roblox's 200-variable limit)
 --==================================================
 -- KEY SYSTEM
 --==================================================
@@ -55,7 +56,7 @@ local KEY_SETTINGS = {
     -- in winter, 1am in summer). The GitHub job posts the same key to Discord.
     -- dailySecret MUST match the KEY_SECRET you set on GitHub. Make it long and random.
     dailyKey = true,
-    dailySecret = "BlueTiger_Cloud47_Moon91"
+    dailySecret = "BlueTiger_Cloud47_Moon91",
     dailyPrefix = "NECTAR",
 
     -- ADMIN KEYS: never expire. Give these only to yourself / people you trust.
@@ -337,6 +338,7 @@ if not keyGate() then
     print("[" .. HUB_NAME .. "] no valid key, not loading")
     return
 end
+end -- key system
 
 --==================================================
 -- DATA

@@ -336,8 +336,7 @@ local function keyGate()
     return result == true
 end
 
--- USE AT YOUR OWN RISK screen (shown once; remembered after "I AGREE")
-local AGREE_FILE = "nectar_agreed.txt"
+-- USE AT YOUR OWN RISK screen (shown every time the script runs)
 local DISCLAIMER = table.concat({
     "Using scripts in Roblox breaks Roblox's Terms of Use and can get your account warned, banned or reset.",
     "",
@@ -347,12 +346,6 @@ local DISCLAIMER = table.concat({
 }, "\n")
 
 local function disclaimerGate()
-    local agreed = false
-    pcall(function()
-        if readfile and isfile and isfile(AGREE_FILE) then agreed = true end
-    end)
-    if agreed then return true end
-
     local holder = CoreGui
     pcall(function()
         local h = gethui()
@@ -424,9 +417,6 @@ local function disclaimerGate()
 
     local result = nil
     agreeBtn.MouseButton1Click:Connect(function()
-        pcall(function()
-            if writefile then writefile(AGREE_FILE, "agreed " .. os.time()) end
-        end)
         result = true
     end)
     declineBtn.MouseButton1Click:Connect(function()
@@ -2420,3 +2410,110 @@ end)
 conns[#conns + 1] = UIS.InputBegan:Connect(function(input)
     if uiReady and input.KeyCode == Enum.KeyCode.RightShift then
         Main.Visible = not Main.Visible
+    end
+end)
+
+pcall(function()
+    conns[#conns + 1] = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+        local sc = Main:FindFirstChildOfClass("UIScale")
+        if uiReady and sc then
+            sc.Scale = fitScale()
+        end
+    end)
+end)
+
+switchTab("home")
+
+--==================================================
+-- LOADING SCREEN
+--==================================================
+task.spawn(function()
+    local L = new("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = C.bg,
+        BorderSizePixel = 0,
+        Active = true,
+        ZIndex = 50,
+    }, GUI)
+
+    local panel = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(360, 142),
+        BackgroundColor3 = C.panel,
+        BorderSizePixel = 0,
+        ZIndex = 51,
+    }, L)
+    round(panel, 7)
+    outline(panel, C.line, 0.15)
+
+    makeText(panel, HUB_NAME, UDim2.fromOffset(18, 14), UDim2.fromOffset(180, 26), C.text, Enum.Font.GothamSemibold, 20)
+    makeText(panel, VERSION .. "  /  " .. TAGLINE, UDim2.fromOffset(19, 41), UDim2.fromOffset(250, 16), C.muted, Enum.Font.Gotham, 9)
+
+    local track = new("Frame", {
+        Position = UDim2.fromOffset(19, 82),
+        Size = UDim2.new(1, -38, 0, 5),
+        BackgroundColor3 = C.line,
+        BorderSizePixel = 0,
+        ZIndex = 52,
+    }, panel)
+    round(track, 3)
+
+    local fill = new("Frame", {
+        Size = UDim2.fromScale(0, 1),
+        BackgroundColor3 = C.accent,
+        BorderSizePixel = 0,
+        ZIndex = 53,
+    }, track)
+    round(fill, 3)
+
+    local status = makeText(panel, "Starting", UDim2.fromOffset(19, 96), UDim2.new(1, -82, 0, 18), C.muted, Enum.Font.Gotham, 10)
+    status.ZIndex = 52
+    local pct = makeText(panel, "0%", UDim2.new(1, -58, 0, 96), UDim2.fromOffset(39, 18), C.accent, Enum.Font.GothamMedium, 10, Enum.TextXAlignment.Right)
+    pct.ZIndex = 52
+
+    local steps = {
+        "Starting",
+        "Loading interface",
+        "Preparing controls",
+        "Finishing setup",
+        "Ready",
+    }
+
+    local lastStep = 0
+    for i = 0, 100 do
+        fill.Size = UDim2.fromScale(i / 100, 1)
+        pct.Text = i .. "%"
+        local stepIdx = math.min(#steps, math.floor(i / 100 * #steps) + 1)
+        if stepIdx ~= lastStep then
+            lastStep = stepIdx
+            status.Text = steps[stepIdx]
+        end
+        task.wait(0.028)
+    end
+    task.wait(0.2)
+
+    for _, d in ipairs(L:GetDescendants()) do
+        if d:IsA("TextLabel") then
+            TweenService:Create(d, TweenInfo.new(0.2), { TextTransparency = 1 }):Play()
+        elseif d:IsA("Frame") then
+            TweenService:Create(d, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+        elseif d:IsA("UIStroke") then
+            TweenService:Create(d, TweenInfo.new(0.2), { Transparency = 1 }):Play()
+        end
+    end
+    TweenService:Create(L, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+    task.wait(0.25)
+    L:Destroy()
+
+    -- show the window
+    local scale = Main:FindFirstChildOfClass("UIScale")
+    local target = fitScale()
+    scale.Scale = target * 0.96
+    Main.Visible = true
+    Fab.Visible = true
+    TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = target }):Play()
+    uiReady = true
+    notify(HUB_NAME .. " ready", C.accent)
+end)
+print("[" .. HUB_NAME .. "] " .. VERSION .. " LOADED")

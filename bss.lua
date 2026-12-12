@@ -336,6 +336,113 @@ local function keyGate()
     return result == true
 end
 
+-- USE AT YOUR OWN RISK screen (shown once; remembered after "I AGREE")
+local AGREE_FILE = "nectar_agreed.txt"
+local DISCLAIMER = table.concat({
+    "Using scripts in Roblox breaks Roblox's Terms of Use and can get your account warned, banned or reset.",
+    "",
+    "You choose to run this script and you use it entirely at your own risk. The creator of " .. HUB_NAME .. " is not responsible for any ban, lost items, lost progress or anything else that happens to your account.",
+    "",
+    "Use an alt account. If you do not agree, press DECLINE.",
+}, "\n")
+
+local function disclaimerGate()
+    local agreed = false
+    pcall(function()
+        if readfile and isfile and isfile(AGREE_FILE) then agreed = true end
+    end)
+    if agreed then return true end
+
+    local holder = CoreGui
+    pcall(function()
+        local h = gethui()
+        if typeof(h) == "Instance" then holder = h end
+    end)
+
+    local g = Instance.new("ScreenGui")
+    g.Name = "NectarTerms"
+    g.ResetOnSpawn = false
+    g.IgnoreGuiInset = true
+    g.Parent = holder
+
+    local panel = Instance.new("Frame")
+    panel.AnchorPoint = Vector2.new(0.5, 0.5)
+    panel.Position = UDim2.fromScale(0.5, 0.5)
+    panel.Size = UDim2.fromOffset(380, 290)
+    panel.BackgroundColor3 = C.panel
+    panel.BorderSizePixel = 0
+    panel.Parent = g
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
+    local st = Instance.new("UIStroke", panel)
+    st.Color = C.line
+    st.Transparency = 0.2
+
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+    Instance.new("UIScale", panel).Scale = math.clamp(math.min((vp.X - 24) / 380, (vp.Y - 24) / 290), 0.6, 1)
+
+    local title = Instance.new("TextLabel")
+    title.Position = UDim2.fromOffset(18, 14)
+    title.Size = UDim2.new(1, -36, 0, 24)
+    title.BackgroundTransparency = 1
+    title.Text = "USE AT YOUR OWN RISK"
+    title.TextColor3 = C.bad
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 17
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = panel
+
+    local body = Instance.new("TextLabel")
+    body.Position = UDim2.fromOffset(18, 46)
+    body.Size = UDim2.new(1, -36, 0, 176)
+    body.BackgroundTransparency = 1
+    body.Text = DISCLAIMER
+    body.TextColor3 = C.text
+    body.Font = Enum.Font.Gotham
+    body.TextSize = 12
+    body.TextWrapped = true
+    body.TextXAlignment = Enum.TextXAlignment.Left
+    body.TextYAlignment = Enum.TextYAlignment.Top
+    body.Parent = panel
+
+    local function btn(text, x, bg, fg)
+        local b = Instance.new("TextButton")
+        b.Position = UDim2.new(x, x == 0 and 18 or 4, 1, -54)
+        b.Size = UDim2.new(0.5, -22, 0, 38)
+        b.BackgroundColor3 = bg
+        b.TextColor3 = fg
+        b.Text = text
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 13
+        b.BorderSizePixel = 0
+        b.Parent = panel
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+        return b
+    end
+    local agreeBtn = btn("I AGREE", 0, C.accent, C.bg)
+    local declineBtn = btn("DECLINE", 0.5, Color3.fromRGB(54, 34, 38), C.bad)
+
+    local result = nil
+    agreeBtn.MouseButton1Click:Connect(function()
+        pcall(function()
+            if writefile then writefile(AGREE_FILE, "agreed " .. os.time()) end
+        end)
+        result = true
+    end)
+    declineBtn.MouseButton1Click:Connect(function()
+        result = false
+    end)
+
+    repeat task.wait(0.1) until result ~= nil or not g.Parent
+    pcall(function() g:Destroy() end)
+    return result == true
+end
+
+if not disclaimerGate() then
+    print("[" .. HUB_NAME .. "] terms declined, not loading")
+    return
+end
+
 if not keyGate() then
     print("[" .. HUB_NAME .. "] no valid key, not loading")
     return
@@ -2313,110 +2420,3 @@ end)
 conns[#conns + 1] = UIS.InputBegan:Connect(function(input)
     if uiReady and input.KeyCode == Enum.KeyCode.RightShift then
         Main.Visible = not Main.Visible
-    end
-end)
-
-pcall(function()
-    conns[#conns + 1] = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-        local sc = Main:FindFirstChildOfClass("UIScale")
-        if uiReady and sc then
-            sc.Scale = fitScale()
-        end
-    end)
-end)
-
-switchTab("home")
-
---==================================================
--- LOADING SCREEN
---==================================================
-task.spawn(function()
-    local L = new("Frame", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = C.bg,
-        BorderSizePixel = 0,
-        Active = true,
-        ZIndex = 50,
-    }, GUI)
-
-    local panel = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(360, 142),
-        BackgroundColor3 = C.panel,
-        BorderSizePixel = 0,
-        ZIndex = 51,
-    }, L)
-    round(panel, 7)
-    outline(panel, C.line, 0.15)
-
-    makeText(panel, HUB_NAME, UDim2.fromOffset(18, 14), UDim2.fromOffset(180, 26), C.text, Enum.Font.GothamSemibold, 20)
-    makeText(panel, VERSION .. "  /  " .. TAGLINE, UDim2.fromOffset(19, 41), UDim2.fromOffset(250, 16), C.muted, Enum.Font.Gotham, 9)
-
-    local track = new("Frame", {
-        Position = UDim2.fromOffset(19, 82),
-        Size = UDim2.new(1, -38, 0, 5),
-        BackgroundColor3 = C.line,
-        BorderSizePixel = 0,
-        ZIndex = 52,
-    }, panel)
-    round(track, 3)
-
-    local fill = new("Frame", {
-        Size = UDim2.fromScale(0, 1),
-        BackgroundColor3 = C.accent,
-        BorderSizePixel = 0,
-        ZIndex = 53,
-    }, track)
-    round(fill, 3)
-
-    local status = makeText(panel, "Starting", UDim2.fromOffset(19, 96), UDim2.new(1, -82, 0, 18), C.muted, Enum.Font.Gotham, 10)
-    status.ZIndex = 52
-    local pct = makeText(panel, "0%", UDim2.new(1, -58, 0, 96), UDim2.fromOffset(39, 18), C.accent, Enum.Font.GothamMedium, 10, Enum.TextXAlignment.Right)
-    pct.ZIndex = 52
-
-    local steps = {
-        "Starting",
-        "Loading interface",
-        "Preparing controls",
-        "Finishing setup",
-        "Ready",
-    }
-
-    local lastStep = 0
-    for i = 0, 100 do
-        fill.Size = UDim2.fromScale(i / 100, 1)
-        pct.Text = i .. "%"
-        local stepIdx = math.min(#steps, math.floor(i / 100 * #steps) + 1)
-        if stepIdx ~= lastStep then
-            lastStep = stepIdx
-            status.Text = steps[stepIdx]
-        end
-        task.wait(0.028)
-    end
-    task.wait(0.2)
-
-    for _, d in ipairs(L:GetDescendants()) do
-        if d:IsA("TextLabel") then
-            TweenService:Create(d, TweenInfo.new(0.2), { TextTransparency = 1 }):Play()
-        elseif d:IsA("Frame") then
-            TweenService:Create(d, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
-        elseif d:IsA("UIStroke") then
-            TweenService:Create(d, TweenInfo.new(0.2), { Transparency = 1 }):Play()
-        end
-    end
-    TweenService:Create(L, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
-    task.wait(0.25)
-    L:Destroy()
-
-    -- show the window
-    local scale = Main:FindFirstChildOfClass("UIScale")
-    local target = fitScale()
-    scale.Scale = target * 0.96
-    Main.Visible = true
-    Fab.Visible = true
-    TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = target }):Play()
-    uiReady = true
-    notify(HUB_NAME .. " ready", C.accent)
-end)
-print("[" .. HUB_NAME .. "] " .. VERSION .. " LOADED")

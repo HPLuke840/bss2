@@ -69,7 +69,8 @@ local KEY_SETTINGS = {
 
     -- people who skip the key screen entirely
     whitelistIds = {         -- Roblox UserIds (best: these never change)
-        -- 12345678,
+        1990608997,
+        3329059488,
     },
     whitelistNames = {       -- usernames (not display names), any capitals
         -- "YourFriendName",

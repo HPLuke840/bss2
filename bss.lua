@@ -468,6 +468,8 @@ local CFG = {
     remoteTouch = true,
     field = 1,
     hunt = 30,
+    convert = false,
+    convertMins = 30,
 }
 
 local CFG_FILE = "nectar_config.json"
@@ -1314,6 +1316,96 @@ task.spawn(function()
             else
                 UI.huntInfo.Text = "Hunt is off"
             end
+        end
+    end
+end)
+
+-- AUTO CONVERT (blessing balloon): every CFG.convertMins minutes, go to base,
+-- press once to start, then wait until the "Blessing" counter is gone.
+-- how many blessings are shown on screen right now (nil = not found)
+local function blessingLeft()
+    for d in pairs(textObjs) do
+        if d.Parent then
+            local t = d.Text
+            if t ~= "" then
+                t = t:lower():gsub("<[^>]+>", "")
+                local n = t:match("blessing%s*x?%s*([%d,]+)")
+                if n and isShown(d) then
+                    return tonumber((n:gsub(",", ""))) or 0
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local convertNext = tick() + CFG.convertMins * 60
+local converting = false
+
+task.spawn(function()
+    while GUI.Parent do
+        task.wait(1)
+
+        if UI.convertInfo then
+            if CFG.convert then
+                if converting then
+                    UI.convertInfo.Text = "Converting now..."
+                else
+                    local left = math.max(0, math.floor(convertNext - tick()))
+                    UI.convertInfo.Text = string.format("Next convert in %d:%02d", math.floor(left / 60), left % 60)
+                end
+            else
+                UI.convertInfo.Text = "Auto convert is off"
+            end
+        end
+
+        if CFG.convert and State.farm and not converting and not flying and not goingToField and tick() >= convertNext then
+            converting = true
+            task.spawn(function()
+                -- go to base (the balloon is at your base)
+                goToBase()
+                local t0 = tick()
+                while (flying or goingToField) and tick() - t0 < 25 do task.wait(0.2) end
+                task.wait(0.8)
+
+                -- press once to start converting
+                setStatus("Converting blessings", C.accent)
+                pressE()
+
+                -- wait until the balloon is gone (or 6 min cap). If we can't read
+                -- the counter at all, fall back to a 90s wait.
+                local started = tick()
+                local sawCount = false
+                local goneSince = nil
+                while State.farm and CFG.convert and tick() - started < 360 do
+                    local left = blessingLeft()
+                    if left ~= nil then
+                        sawCount = true
+                        if left <= 0 then
+                            goneSince = goneSince or tick()
+                            if tick() - goneSince > 2 then break end
+                        else
+                            goneSince = nil
+                        end
+                    else
+                        if sawCount then
+                            -- counter vanished after we saw it = finished
+                            goneSince = goneSince or tick()
+                            if tick() - goneSince > 2 then break end
+                        elseif tick() - started > 90 then
+                            break -- never found a counter, give up waiting
+                        end
+                    end
+                    task.wait(1)
+                end
+
+                notify("Blessings converted", C.good)
+                convertNext = tick() + CFG.convertMins * 60
+                converting = false
+
+                -- back to farming
+                if State.farm then goToField() end
+            end)
         end
     end
 end)
@@ -2223,7 +2315,7 @@ local setScroll = new("ScrollingFrame", {
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
     ScrollBarImageColor3 = C.line,
-    CanvasSize = UDim2.new(0, 0, 0, 300),
+    CanvasSize = UDim2.new(0, 0, 0, 420),
 }, Settings)
 
 local flyLabel
@@ -2268,6 +2360,22 @@ toggleRow(setScroll, 240, "Touch tokens", "Grab nearby tokens without moving (if
     CFG.remoteTouch = on
     saveConfig()
 end, CFG.remoteTouch)
+
+toggleRow(setScroll, 288, "Auto convert", "Go to base and convert the blessing balloon", function(on)
+    CFG.convert = on
+    saveConfig()
+    if on then notify("Auto convert on", C.good) else notify("Auto convert off", C.muted) end
+end, CFG.convert)
+
+local convertLabel
+convertLabel = stepper(setScroll, 336, "Convert every (mins)", tostring(CFG.convertMins), function(d)
+    CFG.convertMins = math.clamp(CFG.convertMins + d * 5, 5, 180)
+    convertLabel.Text = tostring(CFG.convertMins)
+    saveConfig()
+end)
+
+UI.convertInfo = makeText(setScroll, "Auto convert is off", UDim2.fromOffset(0, 386), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 11)
+makeText(setScroll, "Stand on your base so SET BASE points at the balloon spot.", UDim2.fromOffset(0, 402), UDim2.new(1, 0, 0, 16), C.muted, Enum.Font.Gotham, 10)
 
 --==================================================
 -- HOME BUTTONS + STATS

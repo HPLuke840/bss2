@@ -71,6 +71,7 @@ local KEY_SETTINGS = {
     whitelistIds = {         -- Roblox UserIds (best: these never change)
         1990608997,
         3329059488,
+        12099800674,
     },
     whitelistNames = {       -- usernames (not display names), any capitals
         -- "YourFriendName",
